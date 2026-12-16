@@ -25,6 +25,15 @@ function parseFolderOverrides(value) {
     return result;
 }
 
+function getNativeExpressionOverride(context, avatar) {
+    const avatarKey = withoutExtension(avatar);
+    if (!avatarKey) return '';
+    const overrides = context?.extensionSettings?.expressionOverrides;
+    if (!Array.isArray(overrides)) return '';
+    const match = overrides.find(item => normalize(item?.name) === normalize(avatarKey));
+    return typeof match?.path === 'string' ? match.path.trim() : '';
+}
+
 function getAvatarFallback(context, avatar) {
     if (!avatar || avatar === 'none') return '';
     try {
@@ -36,10 +45,13 @@ function getAvatarFallback(context, avatar) {
 }
 
 function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settings, context }) {
-    const override = parseFolderOverrides(settings.characterFolderOverrides).get(normalize(name));
-    // SillyTavern's default character expression folder is the character/persona
-    // name itself. Do not silently append `_Sprites`; a custom override is explicit.
-    const folders = [override, ...spriteFolders].filter(Boolean);
+    const customOverride = parseFolderOverrides(settings.characterFolderOverrides).get(normalize(name));
+    const nativeOverride = kind === 'character' ? getNativeExpressionOverride(context, avatar) : '';
+    // Match SillyTavern's native folder rule: the character's display name is
+    // the default folder; expressionOverrides are keyed by the avatar filename
+    // (without its extension) and point to an alternate folder/costume.
+    // Chronicle's explicit per-character override takes precedence over ST's.
+    const folders = [customOverride, nativeOverride, ...spriteFolders].filter(Boolean);
     return {
         id,
         name: String(name ?? '').trim(),
@@ -127,7 +139,7 @@ export function buildSpeakerDirectory(context, message, settings) {
             id: 'narrator',
             name: narratorName,
             kind: 'narrator',
-            spriteFolders: [settings.narratorSpriteFolder || narratorName],
+            spriteFolders: [],
             settings,
             context,
         }));
@@ -175,15 +187,17 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
 
     // Ordinary companions obey the cast setting. The user's persona is a separate
     // opt-in layer and remains pinned beside the scene even when companions are hidden.
+    // Narrator is a dialogue attribution only. It must never occupy a sprite
+    // slot or produce a placeholder/avatar card, even when narration is active.
     let cast = settings.showCompanions
         ? speakers.filter(speaker => {
-            if (speaker.kind === 'user') return false;
-            if (speaker.kind === 'narrator' || speaker.id?.startsWith('extra:') || speaker.id?.startsWith('message-owner:')) {
+            if (speaker.kind === 'user' || speaker.kind === 'narrator') return false;
+            if (speaker.id?.startsWith('extra:') || speaker.id?.startsWith('message-owner:')) {
                 return speaker.id === activeId;
             }
             return settings.showCharacterSprites;
         })
-        : [activeSpeaker].filter(speaker => speaker && speaker.kind !== 'user');
+        : [activeSpeaker].filter(speaker => speaker && speaker.kind !== 'user' && speaker.kind !== 'narrator');
 
     if (settings.autoHideSprites) {
         cast = cast.filter(speaker => speaker.id === activeId);
@@ -194,7 +208,7 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
         if (userSpeaker && !cast.some(speaker => speaker.id === userSpeaker.id)) cast.push(userSpeaker);
     }
 
-    if (activeSpeaker && !cast.some(speaker => speaker.id === activeId)) {
+    if (activeSpeaker && activeSpeaker.kind !== 'narrator' && !cast.some(speaker => speaker.id === activeId)) {
         const allowed = activeIsUser ? settings.showUserSprites : settings.showCharacterSprites;
         if (allowed) cast.unshift(activeSpeaker);
     }
@@ -207,7 +221,8 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
     }
     const limit = Math.max(1, Number(settings.maxCastSprites) || 6);
     let capped = unique.slice(0, limit);
-    if (activeSpeaker && (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites)
+    if (activeSpeaker && activeSpeaker.kind !== 'narrator'
+        && (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites)
         && !capped.some(speaker => speaker.id === activeId)) {
         capped.splice(Math.max(0, capped.length - 1), 1, activeSpeaker);
     }

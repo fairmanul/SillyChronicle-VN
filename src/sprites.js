@@ -107,7 +107,7 @@ export class SpriteRepository {
     }
 
     async resolveSpeakerSprite(speaker, presentation, settings) {
-        if (!speaker) return null;
+        if (!speaker || speaker.kind === 'narrator') return null;
         const isUser = speaker.kind === 'user';
         if (isUser && !settings.showUserSprites) return null;
         if (!isUser && !settings.showCharacterSprites) return null;

@@ -553,6 +553,48 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
+/* SillyTavern themes often style `.mes_block .ch_name` for native bubbles.
+   Reset those layout rules specifically for Chronicle's one-line speaker bar. */
+#chronicle-vn-overlay .cvn-dialogue-block .cvn-dialogue-topline {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    min-width: 0 !important;
+}
+#chronicle-vn-overlay .cvn-dialogue-block .cvn-speaker-name.ch_name {
+    position: static !important;
+    inset: auto !important;
+    float: none !important;
+    transform: none !important;
+    display: block !important;
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: calc(100% - 64px) !important;
+    margin: 0 !important;
+    padding: 0 0 0 10px !important;
+    overflow: hidden !important;
+    text-align: left !important;
+    white-space: normal !important;
+}
+#chronicle-vn-overlay .cvn-speaker-name.ch_name .name_text {
+    position: static !important;
+    inset: auto !important;
+    float: none !important;
+    transform: none !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+}
 #chronicle-vn-overlay .cvn-part-label { flex: 0 0 auto; color: var(--cvn-muted); font-size: .62rem; font-weight: 700; letter-spacing: .12em; }
 #chronicle-vn-overlay .cvn-dialogue-text {
     min-width: 0;
@@ -750,9 +792,9 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     font: 1rem/1.45 var(--uiFont, system-ui, sans-serif);
 }
 #chronicle-vn-overlay .cvn-input:focus { outline: 1px solid var(--cvn-accent); outline-offset: 1px; }
-#chronicle-vn-overlay .cvn-composer-actions { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 5px; }
+#chronicle-vn-overlay .cvn-composer-actions { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 52px; }
 #chronicle-vn-overlay .cvn-command-hint { color: var(--cvn-muted); font-size: .58rem; white-space: nowrap; }
-#chronicle-vn-overlay .cvn-send { min-width: 76px; min-height: 32px; padding: 5px 14px; color: var(--cvn-accent); font-weight: 700; }
+#chronicle-vn-overlay .cvn-send { width: auto !important; min-width: 0 !important; max-width: 84px; height: 30px; min-height: 30px !important; flex: 0 0 auto !important; align-self: center; padding: 4px 10px !important; color: var(--cvn-accent); font-size: .76rem !important; line-height: 1 !important; font-weight: 700; white-space: nowrap; }
 
 /* True fullscreen is a stage-first mode regardless of the selected embedded
    layout. No left sidebar, transcript frame, navigation strip or top header. */
@@ -794,6 +836,40 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 #chronicle-vn-overlay.is-immersive .cvn-actor-media { height: calc(100% - 24px); }
 #chronicle-vn-overlay.is-immersive .cvn-actor-label { font-size: .78rem; }
+#chronicle-vn-overlay .cvn-immersive-controls {
+    display: none;
+    position: absolute;
+    z-index: 12;
+    inset: 0;
+    pointer-events: none;
+}
+#chronicle-vn-overlay.is-immersive .cvn-immersive-controls { display: block; }
+#chronicle-vn-overlay .cvn-immersive-nav {
+    position: absolute;
+    top: 43%;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 76px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--cvn-border) 75%, transparent);
+    border-radius: var(--cvn-ui-radius, 2px);
+    background: color-mix(in srgb, var(--cvn-ui-panel, #181a18) 78%, transparent);
+    color: var(--cvn-ui-text, #eee);
+    font-size: 2.1rem;
+    line-height: 1;
+    cursor: pointer;
+    pointer-events: auto;
+    opacity: .72;
+    backdrop-filter: blur(8px);
+    transition: opacity 160ms ease, background 160ms ease;
+}
+#chronicle-vn-overlay .cvn-immersive-nav:hover,
+#chronicle-vn-overlay .cvn-immersive-nav:focus-visible { opacity: 1; background: var(--cvn-ui-panel); }
+#chronicle-vn-overlay .cvn-immersive-prev { left: clamp(10px, 2vw, 28px); }
+#chronicle-vn-overlay .cvn-immersive-next { right: clamp(10px, 2vw, 28px); }
+#chronicle-vn-overlay .cvn-immersive-nav:disabled { opacity: .2; cursor: default; }
+
 #chronicle-vn-overlay.is-immersive .cvn-dialogue {
     position: absolute;
     left: clamp(18px, 5vw, 88px);
@@ -814,8 +890,8 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 #chronicle-vn-overlay.is-immersive .cvn-input { min-height: 38px; max-height: 80px; resize: none; }
 #chronicle-vn-overlay.is-immersive .cvn-command-hint { display: none; }
-#chronicle-vn-overlay.is-immersive .cvn-composer-actions { justify-content: center; }
-#chronicle-vn-overlay.is-immersive .cvn-send { min-height: 38px; }
+#chronicle-vn-overlay.is-immersive .cvn-composer-actions { align-items: center; justify-content: center; min-width: 54px; }
+#chronicle-vn-overlay.is-immersive .cvn-send { width: auto !important; min-width: 0 !important; max-width: 84px; height: 30px; min-height: 30px !important; padding: 4px 10px !important; }
 #chronicle-vn-overlay.is-immersive .cvn-close,
 #chronicle-vn-overlay.is-immersive .cvn-fullscreen { display: none; }
 
@@ -845,7 +921,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     #chronicle-vn-overlay .cvn-footer { gap: 4px; padding-inline: 5px; grid-template-columns: 32px 32px minmax(0, 1fr) 32px 32px; }
     #chronicle-vn-overlay .cvn-composer { padding: 5px; gap: 5px; }
     #chronicle-vn-overlay .cvn-command-hint { display: none; }
-    #chronicle-vn-overlay .cvn-send { min-width: 56px; padding-inline: 8px; }
+    #chronicle-vn-overlay .cvn-send { min-width: 0 !important; max-width: 72px; height: 28px; padding: 4px 8px !important; }
 }
 
 @media (max-width: 560px) {

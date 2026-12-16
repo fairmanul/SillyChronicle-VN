@@ -1,6 +1,7 @@
 import { applyChatAnchor } from './anchor.js';
 import { buildPresentationParts } from './parser.js';
 import { buildSpeakerDirectory, buildVisibleCast, isNavigableMessage } from './speakers.js';
+import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot } from './scene-background.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
@@ -213,6 +214,8 @@ export class VNRenderer {
         this.scene = null;
         this.renderSequence = 0;
         this.resizeObserver = null;
+        this.backgroundObserver = null;
+        this.backgroundHost = null;
         this.anchorHost = null;
         this.anchorListenersInstalled = false;
         this.anchorUpdate = () => this.updateAnchor();
@@ -248,7 +251,19 @@ export class VNRenderer {
         this.letterboxTop = createElement('div', 'cvn-letterbox cvn-letterbox-top');
         this.castLayer = createElement('div', 'cvn-cast-layer');
         this.letterboxBottom = createElement('div', 'cvn-letterbox cvn-letterbox-bottom');
-        this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom);
+        // Persistent on-screen navigation for immersive/fullscreen mode. The
+        // ordinary footer stays hidden there, so these controls remain reachable.
+        this.immersiveControls = createElement('div', 'cvn-immersive-controls');
+        this.immersivePreviousButton = makeButton(
+            'cvn-immersive-nav cvn-immersive-prev', '‹', 'Previous dialogue part',
+            () => this.onNavigate?.('previous'),
+        );
+        this.immersiveNextButton = makeButton(
+            'cvn-immersive-nav cvn-immersive-next', '›', 'Next dialogue part',
+            () => this.onNavigate?.('next'),
+        );
+        this.immersiveControls.append(this.immersivePreviousButton, this.immersiveNextButton);
+        this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom, this.immersiveControls);
 
         this.dialogue = createElement('section', 'cvn-dialogue mes');
         this.dialogue.setAttribute('is_user', 'false');
@@ -256,6 +271,7 @@ export class VNRenderer {
         this.dialogueBlock = createElement('div', 'cvn-dialogue-block mes_block');
         this.dialogueTopline = createElement('div', 'cvn-dialogue-topline');
         this.speakerNameBlock = createElement('div', 'cvn-speaker-name ch_name');
+        this.speakerNameBlock.setAttribute('data-chronicle-speaker-name', 'true');
         this.speakerName = createElement('span', 'name_text', 'Narrator');
         this.speakerNameBlock.append(this.speakerName);
         this.partLabel = createElement('div', 'cvn-part-label', 'PART 1');
@@ -311,6 +327,7 @@ export class VNRenderer {
             this.anchorHost.append(this.root);
             this.root.dataset.mountMode = 'chat';
             this.installAnchorObservers();
+            this.installBackgroundObserver();
             this.updateAnchor();
         } else {
             // Defensive fallback for custom shells without the native chat node.
@@ -333,6 +350,27 @@ export class VNRenderer {
         window.visualViewport?.addEventListener('resize', this.anchorUpdate, { passive: true });
         window.visualViewport?.addEventListener('scroll', this.anchorUpdate, { passive: true });
         document.addEventListener('fullscreenchange', this.anchorUpdate);
+    }
+
+    installBackgroundObserver() {
+        const background = document.querySelector('#bg1');
+        if (!background) return;
+        this.backgroundHost = background;
+        this.syncSillyTavernBackground();
+        if (typeof MutationObserver !== 'undefined') {
+            this.backgroundObserver = new MutationObserver(() => this.syncSillyTavernBackground());
+            this.backgroundObserver.observe(background, { attributes: true, attributeFilter: ['style', 'class'] });
+        }
+    }
+
+    syncSillyTavernBackground() {
+        if (!this.sceneBackdrop?.isConnected) return;
+        const background = document.querySelector('#bg1') || this.backgroundHost;
+        if (!background) return;
+        const computed = window.getComputedStyle(background);
+        const snapshot = createSceneBackgroundSnapshot(computed);
+        const copied = applySceneBackgroundSnapshot(this.sceneBackdrop, snapshot);
+        this.root?.classList.toggle('has-st-background', copied);
     }
 
     updateAnchor() {
@@ -359,6 +397,7 @@ export class VNRenderer {
     show() {
         if (!this.root?.isConnected) return false;
         this.updateAnchor();
+        this.syncSillyTavernBackground();
         this.root.hidden = false;
         this.updateAnchor();
         try { this.input?.focus({ preventScroll: true }); } catch { this.input?.focus(); }
@@ -371,6 +410,7 @@ export class VNRenderer {
         this.root.classList.toggle('is-immersive', Boolean(active));
         this.root.classList.toggle('cvn-fallback-fullscreen', Boolean(active && fallback));
         document.body.classList.toggle('chronicle-vn-browser-fullscreen', Boolean(active && fallback));
+        this.syncSillyTavernBackground();
         if (active) {
             this.clearChatAnchor();
         } else {
@@ -583,6 +623,8 @@ export class VNRenderer {
         this.previousMessageButton.disabled = cursor === 0;
         this.nextButton.disabled = cursor === timeline.length - 1 && safePartCursor === parts.length - 1;
         this.nextMessageButton.disabled = cursor === timeline.length - 1;
+        this.immersivePreviousButton.disabled = this.previousButton.disabled;
+        this.immersiveNextButton.disabled = this.nextButton.disabled;
     }
 
     renderEmpty() {
@@ -597,12 +639,17 @@ export class VNRenderer {
         this.previousMessageButton.disabled = true;
         this.nextButton.disabled = true;
         this.nextMessageButton.disabled = true;
+        if (this.immersivePreviousButton) this.immersivePreviousButton.disabled = true;
+        if (this.immersiveNextButton) this.immersiveNextButton.disabled = true;
     }
 
     unmount() {
         this.renderSequence++;
         this.resizeObserver?.disconnect();
         this.resizeObserver = null;
+        this.backgroundObserver?.disconnect();
+        this.backgroundObserver = null;
+        this.backgroundHost = null;
         if (this.anchorListenersInstalled) {
             window.removeEventListener('resize', this.anchorUpdate);
             document.removeEventListener('scroll', this.anchorUpdate, true);

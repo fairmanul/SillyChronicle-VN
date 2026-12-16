@@ -98,13 +98,13 @@ Yar (admiration-0): That surprised me.
 <img="{{user}}_neutral">I disagree.
 ```
 
-The numeric suffix is an optional variant. An absent expression falls back to the configured default expression, `neutral`, `joy`, another available sprite when enabled, and finally the character-card portrait. The user's persona sprite has its own independent toggle and is pinned beside the scene when enabled.
+The numeric suffix is an optional variant. An absent expression falls back to the configured default expression, `neutral`, `joy`, another available sprite when enabled, and finally the character-card portrait. The user's persona sprite has its own independent toggle and is pinned beside the scene when enabled. The virtual Narrator is only a dialogue attribution: it never gets a sprite/card/placeholder. For characters, Chronicle uses SillyTavern's normal display-name folder and also honours native Expression folder overrides stored by avatar filename (without extension).
 
 ## Text rendering and input
 
 When **Render with SillyTavern formatting** is enabled, each temporary dialogue part goes through SillyTavern's own message formatting pipeline. This preserves Markdown, sanitized HTML and supported Regex transformations. The display retains familiar `.mes`, `.mes_block`, `.ch_name`, `.name_text` and `.mes_text` classes for custom CSS targeting. Speaker-name and dialogue-colour overrides are off by default.
 
-The reader input forwards text to SillyTavern's native composer and send button. It does not implement its own slash-command parser. Normal SillyTavern commands such as `/send`, `/sendas`, and `/sys` therefore use the native handler.
+The reader input forwards text to SillyTavern's native composer and send button. It does not implement its own slash-command parser. In fullscreen, left/right on-screen arrows remain available for paging. Normal SillyTavern commands such as `/send`, `/sendas`, and `/sys` therefore use the native handler.
 
 ## Non-destructive design
 
@@ -112,7 +112,15 @@ The reader input forwards text to SillyTavern's native composer and send button.
 - Speaker parts and page fragments are temporary display data.
 - Formatted content uses SillyTavern's transient message ID (`-1`) to avoid its special message-zero write-back path.
 - The extension does not push messages into `context.chat` or rewrite JSONL history.
-- The overlay is removed when closed; native chat is revealed again.
+- The overlay is removed when closed; native chat is revealed again. In fullscreen, the current SillyTavern `#bg1` background is copied into the VN scene because `#bg1` is outside the browser fullscreen element; changes to the active background are observed while the reader is open.
+
+## Recent presentation fixes (1.6.0)
+
+- Narrator remains a label only and is excluded from the visual cast.
+- The current SillyTavern background is preserved in fullscreen.
+- Fullscreen keeps previous/next dialogue arrows.
+- The speaker nameplate is isolated from conflicting `.ch_name` theme rules, and Send is compact.
+- Native SillyTavern Expression folder overrides are respected; `characters/Seraphina.png` with sprites in `characters/Seraphina/` resolves correctly.
 
 ## Development and tests
 

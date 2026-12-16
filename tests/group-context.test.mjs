@@ -131,3 +131,27 @@ test('navigates ordinary group character and user messages', () => {
     assert.equal(isNavigableMessage({ name: 'Manul', is_user: true, mes: 'Hello' }), true);
     assert.equal(isNavigableMessage({ name: 'Narrator', is_system: true, extra: { type: 'narrator' }, mes: 'Scene changes.' }), true);
 });
+
+
+test('Narrator remains a dialogue speaker but never appears as a sprite card', () => {
+    const context = makeGroupContext();
+    const message = { name: 'Yar', original_avatar: 'yar-card.png', is_user: false, mes: 'The fog gathers.' };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const narrator = speakers.find(item => item.kind === 'narrator');
+    assert.ok(narrator, 'Narrator label remains available to the parser');
+    assert.deepEqual(narrator.spriteFolders, [], 'Narrator has no sprite folders');
+    assert.ok(!buildVisibleCast(context, message, narrator, settings).some(item => item.kind === 'narrator'));
+});
+
+test('uses SillyTavern native expression folder override keyed by avatar basename', () => {
+    const context = makeGroupContext();
+    context.groupId = 'goplo-group';
+    context.groups[0].members = ['seraphina.png'];
+    context.characters = [{ name: 'Seraphina', avatar: 'seraphina.png' }];
+    context.extensionSettings = {
+        expressionOverrides: [{ name: 'seraphina', path: 'Seraphina/Winter' }],
+    };
+    const message = { name: 'Seraphina', original_avatar: 'seraphina.png', is_user: false, mes: 'Hello.' };
+    const { speakers, originalSpeaker } = buildSpeakerDirectory(context, message, settings);
+    assert.deepEqual(originalSpeaker.spriteFolders, ['Seraphina/Winter', 'Seraphina', 'seraphina']);
+});

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.0 - sprite, fullscreen and dialogue UI fixes
+
+- Removed the virtual Narrator from the visual cast: Narrator remains a dialogue nameplate/attribution but never produces a sprite, avatar card, or initials placeholder.
+- Added SillyTavern's native `extensionSettings.expressionOverrides` lookup. It is keyed by the avatar filename without extension and takes precedence over the default character-name sprite folder; Chronicle's own named folder override remains highest priority.
+- Explicitly verified the `Seraphina.png` card + `Seraphina/emotion-0.png` folder convention, both for an explicit `emotion-0` marker and for automatic any-sprite fallback when there is no neutral sprite.
+- Added fullscreen scene background synchronisation by copying the current computed `#bg1` background image and fitting properties into the VN scene. A MutationObserver keeps the copied background current when the SillyTavern background changes.
+- Added always-visible previous/next part buttons to the fullscreen scene; the buttons use the same navigation actions as the embedded reader footer.
+- Hardened the speaker nameplate against theme rules targeting `.mes_block .ch_name` and `.name_text`, preventing its content from drifting or being positioned off the dialogue panel.
+- Reduced Send button dimensions and removed flex stretching from the composer action column, including in fullscreen and narrow layouts.
+- Added regression coverage for Narrator cast exclusion, native sprite-folder overrides, Seraphina's emotion sprite lookup, and fullscreen background snapshot handling.
+
+
 ## 1.5.0 - viewport anchoring hotfix
 
 - Replaced the fragile absolute overlay inside the scrolling `#chat` box with a viewport-fixed overlay continuously anchored to the measured `#chat.getBoundingClientRect()`.

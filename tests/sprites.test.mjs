@@ -148,3 +148,101 @@ test('defaults the user sprite folder to the active persona name', async () => {
         globalThis.fetch = originalFetch;
     }
 });
+
+
+test('resolves the SillyTavern character-name folder for Seraphina emotion-0 sprites', async () => {
+    const originalFetch = globalThis.fetch;
+    let requestedFolder = '';
+    globalThis.fetch = async url => {
+        requestedFolder = new URL(url, 'http://localhost').searchParams.get('name');
+        return {
+            ok: true,
+            json: async () => [{ label: 'emotion', path: '/characters/Seraphina/emotion-0.png' }],
+        };
+    };
+    try {
+        const repository = new SpriteRepository();
+        const seraphina = {
+            id: 'character:Seraphina.png',
+            name: 'Seraphina',
+            kind: 'character',
+            avatar: 'Seraphina.png',
+            spriteFolders: ['Seraphina', 'Seraphina'],
+            avatarFallback: '/thumbnail?type=avatar&file=Seraphina.png',
+        };
+        const result = await repository.resolveSpeakerSprite(
+            seraphina,
+            { expressionName: 'emotion', variantIndex: 0 },
+            settings,
+        );
+        assert.equal(requestedFolder, 'Seraphina');
+        assert.equal(result.path, '/characters/Seraphina/emotion-0.png');
+        assert.equal(result.expression, 'emotion');
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test('resolves another character sprite through SillyTavern native folder override', async () => {
+    const originalFetch = globalThis.fetch;
+    let requestedFolder = '';
+    globalThis.fetch = async url => {
+        requestedFolder = new URL(url, 'http://localhost').searchParams.get('name');
+        return { ok: true, json: async () => [{ label: 'neutral', path: '/characters/Seraphina/Winter/neutral.png' }] };
+    };
+    try {
+        const repository = new SpriteRepository();
+        const result = await repository.resolveSpeakerSprite(
+            { ...actor, name: 'Seraphina', avatar: 'Seraphina.png', spriteFolders: ['Seraphina/Winter', 'Seraphina'] },
+            { expressionName: 'neutral' },
+            settings,
+        );
+        assert.equal(requestedFolder, 'Seraphina/Winter');
+        assert.equal(result.path, '/characters/Seraphina/Winter/neutral.png');
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test('narrator never resolves a character sprite or avatar portrait', async () => {
+    await withSpriteFiles([
+        { label: 'neutral', path: '/characters/Narrator/neutral.png' },
+    ], async repository => {
+        const result = await repository.resolveSpeakerSprite(
+            { id: 'narrator', name: 'Narrator', kind: 'narrator', spriteFolders: [], avatarFallback: '/narrator.png' },
+            { expressionName: 'neutral' },
+            settings,
+        );
+        assert.equal(result, null);
+    });
+});
+
+test('shows Seraphina emotion-0 as the any-sprite fallback when no expression marker is present', async () => {
+    const originalFetch = globalThis.fetch;
+    let requestedFolder = '';
+    globalThis.fetch = async url => {
+        requestedFolder = new URL(url, 'http://localhost').searchParams.get('name');
+        return { ok: true, json: async () => [{ label: 'emotion', path: '/characters/Seraphina/emotion-0.png' }] };
+    };
+    try {
+        const repository = new SpriteRepository();
+        const seraphina = {
+            id: 'character:Seraphina.png',
+            name: 'Seraphina',
+            kind: 'character',
+            avatar: 'Seraphina.png',
+            spriteFolders: ['Seraphina'],
+            avatarFallback: '/thumbnail?type=avatar&file=Seraphina.png',
+        };
+        const result = await repository.resolveSpeakerSprite(
+            seraphina,
+            { expressionName: 'neutral', variantIndex: null },
+            settings,
+        );
+        assert.equal(requestedFolder, 'Seraphina');
+        assert.equal(result.path, '/characters/Seraphina/emotion-0.png');
+        assert.equal(result.source, 'sprite-fallback');
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
