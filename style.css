@@ -6,18 +6,12 @@
 
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap');
 
-/* Reader takes over the existing #chat flex item. Keeping the native chat box
-   in the flex layout gives the overlay a reliable, non-zero containing block.
-   The stored messages and their DOM nodes remain untouched; only their visual
-   visibility is suppressed while the reader is active. */
+/*
+ * Keep SillyTavern's #chat flex item and scroll geometry intact. The reader is
+ * a viewport-fixed child whose coordinates are continuously measured from
+ * #chat. Only its original content is visually hidden after the reader mounts.
+ */
 body.chronicle-vn-active #chat {
-    position: relative !important;
-    display: flex !important;
-    flex: 1 1 auto !important;
-    flex-direction: column !important;
-    min-height: 0 !important;
-    overflow: hidden !important;
-    isolation: isolate;
     background: transparent !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -26,9 +20,7 @@ body.chronicle-vn-active #chat > :not(#chronicle-vn-overlay) {
     visibility: hidden !important;
     pointer-events: none !important;
 }
-body.chronicle-vn-active #form_sheld {
-    display: none !important;
-}
+body.chronicle-vn-active #form_sheld,
 body.chronicle-vn-active #send_form {
     display: none !important;
 }
@@ -251,13 +243,15 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     --cvn-character-tint-color: #c9a66b;
     --cvn-character-tint-alpha: 0;
 
-    position: absolute;
-    z-index: 9999;
+    position: fixed;
+    z-index: 100000;
     visibility: visible !important;
     pointer-events: auto !important;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
     display: grid;
     grid-template-rows: 42px minmax(0, 1fr) 42px auto;
     overflow: hidden;
@@ -270,6 +264,12 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     border-radius: var(--cvn-ui-radius, 3px);
     box-shadow: 0 12px calc(12px + var(--cvn-ui-shadow-width, 2px) * 10) var(--cvn-ui-shadow, rgba(0, 0, 0, .25));
     backdrop-filter: blur(var(--cvn-ui-blur, 0px));
+}
+#chronicle-vn-overlay[hidden] { display: none !important; }
+#chronicle-vn-overlay.cvn-chat-anchored {
+    position: fixed !important;
+    inset: auto !important;
+    z-index: 100000 !important;
 }
 
 #chronicle-vn-overlay.cvn-standalone {

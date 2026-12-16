@@ -622,15 +622,37 @@ export function initializeChronicleVN(getContextProvider) {
                     throw new Error('Reader overlay could not be mounted into the page.');
                 }
 
+                // Render while hidden and leave the native chat untouched. The
+                // takeover class is applied only after the reader has a valid size.
                 this.active = true;
-                setReaderActive(true);
                 this.cursor = 0;
                 this.partCursor = 0;
                 await this.refresh({ preferLatest: true, preserveChatIndex: false });
 
+                const anchor = this.renderer.updateAnchor();
+                if (!anchor?.ok && this.renderer.root?.dataset.mountMode === 'chat') {
+                    throw new Error('The SillyTavern #chat area has no visible size. The original chat was left untouched.');
+                }
+                if (!this.renderer.show()) {
+                    throw new Error('Reader overlay could not be shown. The original chat was left untouched.');
+                }
+
                 const rect = this.renderer.root.getBoundingClientRect();
                 if (!(rect.width > 0 && rect.height > 0)) {
-                    throw new Error('Reader overlay has zero size. Check #sheld / #chat positioning or custom CSS.');
+                    throw new Error('Reader overlay has zero size. The original chat was left untouched.');
+                }
+
+                // Only now hide native messages/composer. If mounting or layout
+                // fails, the user never loses the normal chat view.
+                setReaderActive(true);
+                await new Promise(resolve => requestAnimationFrame(() => resolve()));
+                this.renderer.updateAnchor();
+                const activeRect = this.renderer.root.getBoundingClientRect();
+                const activeStyle = getComputedStyle(this.renderer.root);
+                if (!(activeRect.width > 0 && activeRect.height > 0)
+                    || activeStyle.display === 'none'
+                    || activeStyle.visibility === 'hidden') {
+                    throw new Error('The reader became invisible after chat takeover. The original chat is being restored.');
                 }
 
                 updateOpenButton();

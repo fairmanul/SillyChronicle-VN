@@ -99,13 +99,34 @@ test('activation waits for APP_INITIALIZED and disable removes the pending liste
     }
 });
 
-test('reader viewport keeps #chat as a flex containing block instead of display: contents', async () => {
+test('reader anchors a fixed overlay without changing the native #chat flex layout', async () => {
     const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
-    assert.match(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*position:\s*relative\s*!important/s);
-    assert.match(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*display:\s*flex\s*!important/s);
-    assert.doesNotMatch(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*display:\s*contents/s);
-    assert.match(css, /#chronicle-vn-overlay\s*\{[^}]*position:\s*absolute/s);
-    assert.match(css, /body\.chronicle-vn-active\s+#form_sheld\s*\{[^}]*display:\s*none/s);
+    const renderer = await readFile(new URL('../src/renderer.js', import.meta.url), 'utf8');
+    const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+    assert.match(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*background:\s*transparent/s);
+    assert.doesNotMatch(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*(?:display|position|flex|overflow)\s*:/s);
+    assert.match(css, /#chronicle-vn-overlay\s*\{[^}]*position:\s*fixed/s);
+    assert.match(css, /#chronicle-vn-overlay\.cvn-chat-anchored\s*\{[^}]*position:\s*fixed\s*!important/s);
+    assert.match(renderer, /applyChatAnchor\(this\.root, this\.anchorHost\)/);
+    assert.match(renderer, /this\.root\.hidden = true/);
+    assert.match(app, /this\.renderer\.show\(\)/);
+    assert.ok(app.indexOf('this.renderer.show()') < app.indexOf('setReaderActive(true)', app.indexOf('async open()')),
+        'native chat is hidden only after the reader has been shown');
+    assert.match(css, /body\.chronicle-vn-active\s+#form_sheld,\s*body\.chronicle-vn-active\s+#send_form\s*\{[^}]*display:\s*none/s);
+});
+
+test('reader validates visibility after takeover and restores chat on failure', async () => {
+    const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
+    const openStart = app.indexOf('async open()');
+    const openEnd = app.indexOf('async close()', openStart);
+    const openBody = app.slice(openStart, openEnd);
+    const showIndex = openBody.indexOf('this.renderer.show()');
+    const hideIndex = openBody.indexOf('setReaderActive(true)');
+    const postCheckIndex = openBody.indexOf('The reader became invisible after chat takeover');
+    const catchIndex = openBody.indexOf('setReaderActive(false)');
+    assert.ok(showIndex >= 0 && hideIndex > showIndex);
+    assert.ok(postCheckIndex > hideIndex);
+    assert.ok(catchIndex > postCheckIndex);
 });
 
 test('activation retries once at APP_READY if APP_INITIALIZED cannot initialise the UI', async () => {

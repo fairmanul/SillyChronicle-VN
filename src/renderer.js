@@ -1,3 +1,4 @@
+import { applyChatAnchor } from './anchor.js';
 import { buildPresentationParts } from './parser.js';
 import { buildSpeakerDirectory, buildVisibleCast, isNavigableMessage } from './speakers.js';
 
@@ -212,6 +213,9 @@ export class VNRenderer {
         this.scene = null;
         this.renderSequence = 0;
         this.resizeObserver = null;
+        this.anchorHost = null;
+        this.anchorListenersInstalled = false;
+        this.anchorUpdate = () => this.updateAnchor();
         this.actorNodes = new Map();
     }
 
@@ -222,6 +226,9 @@ export class VNRenderer {
         this.root.id = 'chronicle-vn-overlay';
         this.root.setAttribute('role', 'region');
         this.root.setAttribute('aria-label', 'Chronicle visual novel reader');
+        // Prepare the interface off-screen/hidden. The application reveals it
+        // only after rendering and validating a non-zero chat anchor.
+        this.root.hidden = true;
 
         const header = createElement('header', 'cvn-header');
         this.title = createElement('div', 'cvn-title', 'MISTS OF GOPŁO');
@@ -296,20 +303,66 @@ export class VNRenderer {
         composer.append(this.input, composerActions);
 
         this.root.append(header, this.main, footer, composer);
-        // Keep the reader inside #chat so user CSS such as `#chat .mes_text`
-        // and `#chat .mes[is_user="true"]` still matches. #chat remains a real
-        // flex item; it is the reliable containing block for our absolute layer.
-        const chatHost = document.querySelector('#chat');
-        if (chatHost) {
-            chatHost.prepend(this.root);
+        // Keep the reader inside #chat for selectors such as `#chat .mes_text`,
+        // but anchor it to #chat's measured viewport rectangle with position:fixed.
+        // Never repurpose #chat as a flex/positioning container.
+        this.anchorHost = document.querySelector('#chat');
+        if (this.anchorHost) {
+            this.anchorHost.append(this.root);
             this.root.dataset.mountMode = 'chat';
+            this.installAnchorObservers();
+            this.updateAnchor();
         } else {
-            // Defensive fallback for unusual custom shells.
+            // Defensive fallback for custom shells without the native chat node.
             document.body.append(this.root);
             this.root.dataset.mountMode = 'viewport';
             this.root.classList.add('cvn-standalone');
         }
-        try { this.input.focus({ preventScroll: true }); } catch { this.input.focus(); }
+    }
+
+    installAnchorObservers() {
+        if (!this.anchorHost || this.anchorListenersInstalled) return;
+        this.anchorListenersInstalled = true;
+        if (typeof ResizeObserver !== 'undefined') {
+            this.resizeObserver = new ResizeObserver(this.anchorUpdate);
+            this.resizeObserver.observe(this.anchorHost);
+        }
+        window.addEventListener('resize', this.anchorUpdate, { passive: true });
+        // Capturing scroll is intentional: chat, drawers and the page can each scroll.
+        document.addEventListener('scroll', this.anchorUpdate, true);
+        window.visualViewport?.addEventListener('resize', this.anchorUpdate, { passive: true });
+        window.visualViewport?.addEventListener('scroll', this.anchorUpdate, { passive: true });
+        document.addEventListener('fullscreenchange', this.anchorUpdate);
+    }
+
+    updateAnchor() {
+        if (!this.root?.isConnected) return { ok: false, reason: 'reader-not-mounted' };
+        // Fullscreen owns its own viewport geometry. Do not overwrite its
+        // inset/size rules with the embedded chat rectangle.
+        if (this.root.classList.contains('is-immersive') || this.root.classList.contains('cvn-fallback-fullscreen')) {
+            return { ok: true, fullscreen: true };
+        }
+        if (this.root.dataset.mountMode !== 'chat') return { ok: true };
+        const result = applyChatAnchor(this.root, this.anchorHost);
+        if (!result.ok && this.root) this.root.dataset.anchorState = result.reason;
+        return result;
+    }
+
+    clearChatAnchor() {
+        if (!this.root) return;
+        for (const property of ['position', 'inset', 'top', 'left', 'right', 'bottom', 'width', 'height', 'max-width', 'max-height', 'margin']) {
+            this.root.style.removeProperty(property);
+        }
+        this.root.classList.remove('cvn-chat-anchored');
+    }
+
+    show() {
+        if (!this.root?.isConnected) return false;
+        this.updateAnchor();
+        this.root.hidden = false;
+        this.updateAnchor();
+        try { this.input?.focus({ preventScroll: true }); } catch { this.input?.focus(); }
+        return true;
     }
 
     setFullscreen(active, fallback = false) {
@@ -318,9 +371,12 @@ export class VNRenderer {
         this.root.classList.toggle('is-immersive', Boolean(active));
         this.root.classList.toggle('cvn-fallback-fullscreen', Boolean(active && fallback));
         document.body.classList.toggle('chronicle-vn-browser-fullscreen', Boolean(active && fallback));
-        if (!active) {
+        if (active) {
+            this.clearChatAnchor();
+        } else {
             this.root.classList.remove('is-immersive', 'cvn-fallback-fullscreen');
             document.body.classList.remove('chronicle-vn-browser-fullscreen');
+            this.updateAnchor();
         }
     }
 
@@ -545,6 +601,17 @@ export class VNRenderer {
 
     unmount() {
         this.renderSequence++;
+        this.resizeObserver?.disconnect();
+        this.resizeObserver = null;
+        if (this.anchorListenersInstalled) {
+            window.removeEventListener('resize', this.anchorUpdate);
+            document.removeEventListener('scroll', this.anchorUpdate, true);
+            window.visualViewport?.removeEventListener('resize', this.anchorUpdate);
+            window.visualViewport?.removeEventListener('scroll', this.anchorUpdate);
+            document.removeEventListener('fullscreenchange', this.anchorUpdate);
+        }
+        this.anchorListenersInstalled = false;
+        this.anchorHost = null;
         this.root?.remove();
         this.root = null;
         this.scene = null;

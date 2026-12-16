@@ -1,8 +1,15 @@
-# Chronicle VN Reader 1.4.0
+# Chronicle VN Reader 1.5.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
 
-## 1.4.0: chat viewport and group-chat repair
+## 1.5.0: viewport anchoring hotfix
+
+- The reader now remains a direct child of `#chat` for scoped CSS, but is positioned as a fixed viewport layer whose coordinates track the real chat rectangle.
+- The native `#chat` flex/overflow/position rules are no longer overridden. The original chat is hidden only after the reader renders and passes visibility/size checks.
+- If the reader cannot mount or becomes invisible, the extension restores the normal chat automatically.
+- Resize, scroll, visual viewport, and fullscreen events keep the reader aligned. Fullscreen clears the embedded anchor coordinates before expanding.
+
+## 1.4.0: group-chat repair
 
 - Fixed the reader viewport to use SillyTavern's existing `#chat` flex item as its containing block. The chat box remains in the page layout; the reader no longer relies on `display: contents` or on the height of the outer `#sheld` shell.
 - Kept the reader overlay as a DOM descendant of `#chat` so scoped custom CSS selectors such as `#chat .mes_text` continue to match.

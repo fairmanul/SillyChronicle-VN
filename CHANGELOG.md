@@ -1,13 +1,22 @@
 # Changelog
 
+## 1.5.0 - viewport anchoring hotfix
+
+- Replaced the fragile absolute overlay inside the scrolling `#chat` box with a viewport-fixed overlay continuously anchored to the measured `#chat.getBoundingClientRect()`.
+- Kept the reader as a direct DOM child of `#chat` so scoped CSS selectors such as `#chat .mes_text` continue to match.
+- Removed all forced `display`, `flex`, `position`, and `overflow` changes to SillyTavern's native `#chat` layout.
+- Added ResizeObserver, viewport resize/scroll, captured document scroll, and fullscreen listeners to keep the reader aligned with the actual chat rectangle.
+- Rendered the reader while hidden and only hid native chat content after verifying the overlay is mounted, visible, and non-zero-sized.
+- Added a post-takeover visibility check. If the reader becomes hidden, the exception path restores the original chat instead of leaving a blank area.
+- Fixed fullscreen transitions to clear embedded anchor coordinates before entering immersive mode and re-anchor after exit.
+- Added tests for viewport anchoring, zero-size protection, non-mutation of native chat layout, safe takeover order, and visibility rollback.
+- Revisited Silly Teyvat's `presentPage()` implementation: it inserts a temporary `.gi-page` immediately after the source `.mes_text` and keeps the original `.mes` / `#chat` layout intact. Chronicle keeps its own conversation reader UI but adopts the same principle of leaving SillyTavern's layout container alone.
+
 ## 1.4.0
 
 - Fixed the reader viewport to retain `#chat` as a real SillyTavern flex item and containing block. Removed the fragile `display: contents` layout.
-- Kept the overlay inside `#chat` for scoped custom CSS compatibility, while hiding native message elements and the native composer only during reader mode.
-- Added a retry on `APP_READY` if the initial startup attempt fails, and made the MutationObserver fallback retry until the context and UI hosts are available.
-- Fixed regular group-chat messages without speaker headings to display under their actual author using SillyTavern's `name` and `original_avatar` fields. Composite multi-speaker messages continue to assign unlabelled paragraphs to Narrator.
-- Added regression tests for standard group messages, composite narration, and lifecycle behaviour.
-- Rechecked against SillyTavern 1.19.1 source and parsed the CSS with tinycss2.
+- Kept the reader inside `#chat` for scoped custom CSS selectors.
+- Added group-chat author handling and startup retry coverage.
 
 ## 1.3.0
 
