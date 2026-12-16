@@ -109,7 +109,7 @@ function appendSection(sections, section) {
  * owned by the active persona. Only known cast names / configured guest names are
  * recognised as headings, so ordinary prose containing a colon is not split.
  */
-export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers) {
+export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options = {}) {
     const source = String(sourceText ?? '');
     if (!source.trim()) return [];
 
@@ -120,8 +120,27 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers) {
     }
 
     const sections = [];
-    let current = { speaker: narrator, expressionName: '', variantIndex: null, text: '' };
+    let hasRecognizedHeading = false;
     const lines = source.split(/\r\n|\r|\n/);
+
+    // SillyTavern group chats commonly store one character reply per message.
+    // In that case the message's name/original_avatar is the authoritative
+    // speaker, even though the text has no in-body heading. Composite replies
+    // that contain headings keep their unlabelled opening paragraphs as
+    // Narrator, as configured by the reader's message grammar.
+    if (options.useFallbackWhenUnlabelled && fallbackSpeaker && fallbackSpeaker.kind !== 'narrator') {
+        hasRecognizedHeading = lines.some(line => headingForLine(line, labels));
+        if (!hasRecognizedHeading) {
+            return [{
+                speaker: fallbackSpeaker,
+                expressionName: '',
+                variantIndex: null,
+                text: source.trim(),
+            }];
+        }
+    }
+
+    let current = { speaker: narrator, expressionName: '', variantIndex: null, text: '' };
 
     for (const line of lines) {
         const heading = headingForLine(line, labels);
@@ -203,8 +222,8 @@ export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'n
     };
 }
 
-export function buildPresentationParts(message, messageIndex, fallbackSpeaker, speakers, settings = {}) {
-    const parsed = parseSpeakerParts(message?.mes ?? '', fallbackSpeaker, speakers);
+export function buildPresentationParts(message, messageIndex, fallbackSpeaker, speakers, settings = {}, options = {}) {
+    const parsed = parseSpeakerParts(message?.mes ?? '', fallbackSpeaker, speakers, options);
     const parts = [];
 
     for (const [sectionIndex, section] of parsed.entries()) {

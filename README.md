@@ -1,6 +1,16 @@
-# Chronicle VN Reader 1.3.0
+# Chronicle VN Reader 1.4.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.4.0: chat viewport and group-chat repair
+
+- Fixed the reader viewport to use SillyTavern's existing `#chat` flex item as its containing block. The chat box remains in the page layout; the reader no longer relies on `display: contents` or on the height of the outer `#sheld` shell.
+- Kept the reader overlay as a DOM descendant of `#chat` so scoped custom CSS selectors such as `#chat .mes_text` continue to match.
+- Hid native message elements visually and hid the native composer while the reader is active; the reader's own composer remains available. Closing the reader restores the normal chat layout.
+- Added a second startup attempt on `APP_READY` if a custom SillyTavern build cannot initialise at `APP_INITIALIZED`, and made the no-event-bus fallback keep observing until both the context and UI hosts exist.
+- Fixed normal group-chat entries without explicit speaker labels: they now use SillyTavern's stored message author (`name` / `original_avatar`). In composite messages with recognised speaker headings, unlabelled opening paragraphs still belong to Narrator.
+- Added group regressions for ordinary one-speaker messages and composite Narrator + group-member replies.
+- Verified the package against the SillyTavern 1.19.1 source API and added a visible runtime status in the settings panel.
 
 ## 1.3.0: startup repair and interface presets
 
@@ -20,7 +30,7 @@ A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. 
 4. Reload SillyTavern. In Extensions, enable **Chronicle VN Reader**.
 5. Open **Extensions → Chronicle VN Reader** and select **Open Reader**.
 
-The extension uses the `activate` and `disable` lifecycle hooks, plus the `APP_INITIALIZED` event from SillyTavern 1.19.1. No server plugin or Extras installation is required.
+The extension uses the `activate` and `disable` lifecycle hooks, plus the `APP_INITIALIZED` event from SillyTavern 1.19.1. `APP_READY` is used only as a retry if initialization fails on a custom build. No server plugin or Extras installation is required.
 
 ## Appearance and presets
 
@@ -66,7 +76,7 @@ Yar: I heard something.
 **Yar:** We should leave before dawn.
 ```
 
-Unlabelled assistant text belongs to Narrator. Unlabelled user messages remain owned by the user persona. Paragraphs and explicit line breaks are separate temporary reader pages. Visual wrapping from a narrow screen is not a page boundary.
+Unlabelled text in a composite multi-speaker message belongs to Narrator. Unlabelled user messages remain owned by the user persona. In ordinary SillyTavern group chats, where each stored message already has a single author (`name` / `original_avatar`), an unlabelled message is shown under that actual group member. Paragraphs and explicit line breaks are separate temporary reader pages. Visual wrapping from a narrow screen is not a page boundary.
 
 ## Expressions and sprites
 
@@ -105,4 +115,4 @@ Run the unit suite with Node.js 18 or newer:
 npm test
 ```
 
-The test suite covers speaker parsing, sprite resolution, non-mutation, expression variants, presets, configuration validation, and lifecycle-hook exports. CSS can be parsed with PostCSS. A live SillyTavern installation is still required for final integration testing of user-installed third-party Regex extensions and local sprite folders.
+The test suite covers speaker parsing, ordinary and composite group messages, sprite resolution, non-mutation, expression variants, presets, configuration validation, and lifecycle-hook exports. The packaged CSS is parsed with tinycss2. A live SillyTavern installation is still required for final integration testing of user-installed third-party Regex extensions and local sprite folders.

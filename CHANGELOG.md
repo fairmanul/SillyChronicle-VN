@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0
+
+- Fixed the reader viewport to retain `#chat` as a real SillyTavern flex item and containing block. Removed the fragile `display: contents` layout.
+- Kept the overlay inside `#chat` for scoped custom CSS compatibility, while hiding native message elements and the native composer only during reader mode.
+- Added a retry on `APP_READY` if the initial startup attempt fails, and made the MutationObserver fallback retry until the context and UI hosts are available.
+- Fixed regular group-chat messages without speaker headings to display under their actual author using SillyTavern's `name` and `original_avatar` fields. Composite multi-speaker messages continue to assign unlabelled paragraphs to Narrator.
+- Added regression tests for standard group messages, composite narration, and lifecycle behaviour.
+- Rechecked against SillyTavern 1.19.1 source and parsed the CSS with tinycss2.
+
 ## 1.3.0
 
 - Fixed startup sequencing: the manifest `activate` hook now waits for `APP_INITIALIZED` before inserting the settings UI and registering chat listeners.

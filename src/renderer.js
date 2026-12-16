@@ -37,7 +37,12 @@ export function buildTimeline(context) {
 export function buildMessageParts(context, timelineItem, settings) {
     const { message, chatIndex } = timelineItem;
     const { speakers, originalSpeaker } = buildSpeakerDirectory(context, message, settings);
-    return buildPresentationParts(message, chatIndex, originalSpeaker, speakers, settings);
+    return buildPresentationParts(message, chatIndex, originalSpeaker, speakers, settings, {
+        // Native group-chat entries are already author-labelled by SillyTavern
+        // (`name` / `original_avatar`). Only composite messages need explicit
+        // headings; their unlabelled paragraphs remain Narrator narration.
+        useFallbackWhenUnlabelled: Boolean(context?.groupId),
+    });
 }
 
 /**
@@ -291,42 +296,20 @@ export class VNRenderer {
         composer.append(this.input, composerActions);
 
         this.root.append(header, this.main, footer, composer);
-        // Keep the reader inside #chat so user CSS such as `#chat .mes_text` and
-        // `#chat .mes[is_user=\"true\"]` still matches its temporary dialogue.
-        // The fixed-position reader escapes the scroll layout; visibility and
-        // pointer-events are explicitly restored on the reader root below.
+        // Keep the reader inside #chat so user CSS such as `#chat .mes_text`
+        // and `#chat .mes[is_user="true"]` still matches. #chat remains a real
+        // flex item; it is the reliable containing block for our absolute layer.
         const chatHost = document.querySelector('#chat');
-        (chatHost || document.body).append(this.root);
-        this.observeChatBounds();
-        this.input.focus({ preventScroll: true });
-    }
-
-    observeChatBounds() {
-        const anchor = document.querySelector('#sheld') || document.querySelector('#chat');
-        if (!anchor) return;
-        const update = () => {
-            if (!this.root?.isConnected || this.root.classList.contains('cvn-fallback-fullscreen')) return;
-            if (document.fullscreenElement === this.root) return;
-            const rect = anchor.getBoundingClientRect();
-            this.root.style.left = `${Math.round(rect.left)}px`;
-            this.root.style.top = `${Math.round(rect.top)}px`;
-            this.root.style.width = `${Math.round(rect.width)}px`;
-            this.root.style.height = `${Math.round(rect.height)}px`;
-        };
-        this.updateBounds = update;
-        update();
-        window.addEventListener('resize', update);
-        window.addEventListener('scroll', update, true);
-        if (typeof ResizeObserver === 'function') {
-            this.resizeObserver = new ResizeObserver(update);
-            this.resizeObserver.observe(anchor);
+        if (chatHost) {
+            chatHost.prepend(this.root);
+            this.root.dataset.mountMode = 'chat';
+        } else {
+            // Defensive fallback for unusual custom shells.
+            document.body.append(this.root);
+            this.root.dataset.mountMode = 'viewport';
+            this.root.classList.add('cvn-standalone');
         }
-        this.cleanupBounds = () => {
-            window.removeEventListener('resize', update);
-            window.removeEventListener('scroll', update, true);
-            this.resizeObserver?.disconnect();
-            this.resizeObserver = null;
-        };
+        try { this.input.focus({ preventScroll: true }); } catch { this.input.focus(); }
     }
 
     setFullscreen(active, fallback = false) {
@@ -339,7 +322,6 @@ export class VNRenderer {
             this.root.classList.remove('is-immersive', 'cvn-fallback-fullscreen');
             document.body.classList.remove('chronicle-vn-browser-fullscreen');
         }
-        this.updateBounds?.();
     }
 
     applyAppearance(settings) {
@@ -403,7 +385,6 @@ export class VNRenderer {
         this.root.dataset.shadow = settings.spriteShadow ? 'on' : 'off';
         this.root.dataset.letterbox = settings.letterboxEnabled ? settings.letterboxOrientation : 'off';
         this.root.classList.toggle('has-letterbox', Boolean(settings.letterboxEnabled));
-        this.updateBounds?.();
     }
 
     async renderCast(context, message, part, settings, sequence) {
@@ -564,8 +545,6 @@ export class VNRenderer {
 
     unmount() {
         this.renderSequence++;
-        this.cleanupBounds?.();
-        this.cleanupBounds = null;
         this.root?.remove();
         this.root = null;
         this.scene = null;

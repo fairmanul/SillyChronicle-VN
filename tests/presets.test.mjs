@@ -84,15 +84,54 @@ test('activation waits for APP_INITIALIZED and disable removes the pending liste
         on(event, handler) { listeners.set(event, handler); },
         removeListener(event, handler) { if (listeners.get(event) === handler) listeners.delete(event); },
     };
-    globalThis.window = {
-        SillyTavern: { getContext: () => ({ eventSource, eventTypes: { APP_INITIALIZED: 'app_initialized' } }) },
+    globalThis.SillyTavern = {
+        getContext: () => ({ eventSource, eventTypes: { APP_INITIALIZED: 'app_initialized', APP_READY: 'app_ready' } }),
     };
     try {
         activate();
         assert.equal(listeners.has('app_initialized'), true);
+        assert.equal(listeners.has('app_ready'), false, 'initialization subscribes to one canonical event');
         await deactivate();
         assert.equal(listeners.has('app_initialized'), false);
+        assert.equal(listeners.has('app_ready'), false);
     } finally {
-        delete globalThis.window;
+        delete globalThis.SillyTavern;
+    }
+});
+
+test('reader viewport keeps #chat as a flex containing block instead of display: contents', async () => {
+    const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
+    assert.match(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*position:\s*relative\s*!important/s);
+    assert.match(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*display:\s*flex\s*!important/s);
+    assert.doesNotMatch(css, /body\.chronicle-vn-active\s+#chat\s*\{[^}]*display:\s*contents/s);
+    assert.match(css, /#chronicle-vn-overlay\s*\{[^}]*position:\s*absolute/s);
+    assert.match(css, /body\.chronicle-vn-active\s+#form_sheld\s*\{[^}]*display:\s*none/s);
+});
+
+test('activation retries once at APP_READY if APP_INITIALIZED cannot initialise the UI', async () => {
+    const { activate, deactivate } = await import('../index.js');
+    const listeners = new Map();
+    const eventSource = {
+        on(event, handler) {
+            const bucket = listeners.get(event) ?? new Set();
+            bucket.add(handler);
+            listeners.set(event, bucket);
+        },
+        removeListener(event, handler) { listeners.get(event)?.delete(handler); },
+    };
+    globalThis.SillyTavern = {
+        getContext: () => ({ eventSource, eventTypes: { APP_INITIALIZED: 'app_initialized', APP_READY: 'app_ready' } }),
+    };
+    try {
+        activate();
+        assert.equal(listeners.get('app_initialized')?.size, 1);
+        assert.equal(listeners.get('app_ready')?.size ?? 0, 0);
+        for (const handler of [...listeners.get('app_initialized')]) handler();
+        assert.equal(listeners.get('app_initialized')?.size, 0);
+        assert.equal(listeners.get('app_ready')?.size, 1, 'a failed first attempt waits for APP_READY');
+        await deactivate();
+        assert.equal(listeners.get('app_ready')?.size, 0);
+    } finally {
+        delete globalThis.SillyTavern;
     }
 });

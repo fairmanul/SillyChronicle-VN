@@ -6,10 +6,6 @@ import { BUILTIN_PRESETS, PRESET_KEYS, applyPresetValues, listPresetEntries, sna
 const PANEL_ID = 'chronicle-vn-settings';
 const BODY_CLASS = 'chronicle-vn-active';
 
-function currentContext() {
-    return window.SillyTavern?.getContext?.() ?? null;
-}
-
 function makeRange(id, label, key, min, max, step = 1, unit = '') {
     return `
         <div class="cvn-control cvn-range-control">
@@ -59,6 +55,7 @@ function makeSettingsMarkup() {
                     <button id="cvn-open-toggle" class="menu_button">Open Reader</button>
                     <button id="cvn-refresh-sprites" class="menu_button">Refresh sprites</button>
                 </div>
+                <div id="cvn-runtime-status" class="cvn-runtime-status" role="status" aria-live="polite">Extension loaded. Open the reader when ready.</div>
 
                 <details open class="cvn-settings-section cvn-appearance-section">
                     <summary>Interface appearance & presets</summary>
@@ -470,13 +467,25 @@ function appendSettingsPanel(context, controller) {
         }
     });
 
-    wrapper.querySelector('#cvn-open-toggle')?.addEventListener('click', () => controller.toggle());
+    wrapper.querySelector('#cvn-open-toggle')?.addEventListener('click', () => {
+        Promise.resolve(controller.toggle()).catch(error => {
+            console.error('[Chronicle VN] Reader toggle failed:', error);
+            setRuntimeStatus(wrapper, `Reader error: ${error.message}`, true);
+        });
+    });
     wrapper.querySelector('#cvn-refresh-sprites')?.addEventListener('click', () => {
         controller.spriteRepository.clear();
         controller.refresh();
     });
     applyInterfaceTheme(wrapper, settings);
     return true;
+}
+
+function setRuntimeStatus(wrapper, message, isError = false) {
+    const status = wrapper?.querySelector('#cvn-runtime-status');
+    if (!status) return;
+    status.textContent = message;
+    status.dataset.state = isError ? 'error' : 'ok';
 }
 
 function updateOpenButton() {
@@ -505,7 +514,21 @@ function nativeSendFromReader(text) {
     return true;
 }
 
-export function initializeChronicleVN() {
+export function initializeChronicleVN(getContextProvider) {
+    // Read SillyTavern's official public context API. In 1.19.1 this is also
+    // exposed as globalThis.SillyTavern.getContext() by the core script.
+    if (typeof getContextProvider !== 'function') {
+        console.error('[Chronicle VN] No SillyTavern getContext provider was supplied.');
+        return;
+    }
+    const currentContext = () => {
+        try {
+            return getContextProvider() ?? null;
+        } catch (error) {
+            console.error('[Chronicle VN] Could not read SillyTavern context:', error);
+            return null;
+        }
+    };
     const context = currentContext();
     if (!context) {
         console.warn('[Chronicle VN] SillyTavern context is not available yet.');
@@ -583,23 +606,47 @@ export function initializeChronicleVN() {
             await this.renderer.render({ timeline: this.timeline, cursor: this.cursor, partCursor: this.partCursor, settings: this.settings });
             if (this.renderer.scene) this.partCursor = this.renderer.scene.cursor;
         },
-        open() {
-            if (this.active) return;
-            if (!document.querySelector('#chat')) {
-                console.warn('[Chronicle VN] Could not find SillyTavern chat container (#chat).');
-                return;
-            }
-            this.active = true;
-            this.renderer.mount();
-            setReaderActive(true);
-            this.timeline = buildTimeline(currentContext());
-            this.cursor = Math.max(0, this.timeline.length - 1);
-            this.partCursor = 0;
-            this.refresh({ preferLatest: true, preserveChatIndex: false }).catch(error => {
+        async open() {
+            if (this.active) return true;
+            const chatHost = document.querySelector('#chat');
+            if (!chatHost) {
+                const error = new Error('SillyTavern chat container #chat was not found.');
                 console.error('[Chronicle VN] Could not open the reader:', error);
-                this.close();
-            });
-            updateOpenButton();
+                setRuntimeStatus(this.settingsWrapper, error.message, true);
+                return false;
+            }
+
+            try {
+                this.renderer.mount();
+                if (!this.renderer.root?.isConnected) {
+                    throw new Error('Reader overlay could not be mounted into the page.');
+                }
+
+                this.active = true;
+                setReaderActive(true);
+                this.cursor = 0;
+                this.partCursor = 0;
+                await this.refresh({ preferLatest: true, preserveChatIndex: false });
+
+                const rect = this.renderer.root.getBoundingClientRect();
+                if (!(rect.width > 0 && rect.height > 0)) {
+                    throw new Error('Reader overlay has zero size. Check #sheld / #chat positioning or custom CSS.');
+                }
+
+                updateOpenButton();
+                const context = currentContext();
+                const sceneType = context?.groupId ? 'group chat' : 'chat';
+                setRuntimeStatus(this.settingsWrapper, `Reader open · ${this.timeline.length} messages · ${sceneType}.`);
+                return true;
+            } catch (error) {
+                console.error('[Chronicle VN] Could not open the reader:', error);
+                this.active = false;
+                setReaderActive(false);
+                this.renderer.unmount();
+                updateOpenButton();
+                setRuntimeStatus(this.settingsWrapper, `Reader failed to open: ${error.message}`, true);
+                return false;
+            }
         },
         async close() {
             if (!this.active) return;
@@ -612,6 +659,7 @@ export function initializeChronicleVN() {
             setReaderActive(false);
             this.renderer.unmount();
             updateOpenButton();
+            setRuntimeStatus(this.settingsWrapper, 'Reader closed. Your original chat is visible again.');
         },
         async toggleFullscreen() {
             const root = this.renderer.root;
@@ -764,6 +812,6 @@ export function initializeChronicleVN() {
 
     updateOpenButton();
     refreshAppearance(controller);
-    console.info('[Chronicle VN] Initialized after SillyTavern APP_INITIALIZED.');
+    console.info('[Chronicle VN] Initialized. Settings panel mounted:', Boolean(document.getElementById(PANEL_ID)), 'ST chat host:', Boolean(document.querySelector('#chat')));
     return controller;
 }
