@@ -20,6 +20,13 @@ function makeButton(className, label, title, onClick) {
     return button;
 }
 
+function cssRgba(hex, opacity = 100) {
+    const value = /^#[0-9a-f]{6}$/i.test(String(hex ?? '')) ? String(hex) : '#000000';
+    const number = Number.parseInt(value.slice(1), 16);
+    const alpha = Math.max(0, Math.min(100, Number(opacity) || 0)) / 100;
+    return `rgba(${(number >> 16) & 255}, ${(number >> 8) & 255}, ${number & 255}, ${alpha})`;
+}
+
 export function buildTimeline(context) {
     const chat = Array.isArray(context?.chat) ? context.chat : [];
     return chat
@@ -342,6 +349,26 @@ export class VNRenderer {
         this.root.style.gridTemplateRows = settings.showHeader ? '42px minmax(0, 1fr) auto auto' : 'minmax(0, 1fr) auto auto';
         this.root.dataset.skin = settings.skin === 'inherit' ? 'inherit' : 'mists';
         this.root.dataset.focus = settings.focusMode ? 'on' : 'off';
+        this.root.dataset.density = settings.uiDensity === 'compact' ? 'compact' : 'comfortable';
+        const inheritTheme = settings.skin === 'inherit';
+        this.root.style.setProperty('--cvn-ui-bg', inheritTheme ? 'var(--SmartThemeBlurTintColor, #171815)' : settings.uiBackgroundColor);
+        this.root.style.setProperty('--cvn-ui-panel', inheritTheme ? 'var(--SmartThemeBlurTintColor, rgba(20,20,20,.94))' : cssRgba(settings.uiPanelColor, settings.uiPanelOpacity));
+        this.root.style.setProperty('--cvn-ui-surface', inheritTheme ? 'var(--SmartThemeBlurTintColor, #252521)' : cssRgba(settings.uiSurfaceColor, settings.uiSurfaceOpacity));
+        this.root.style.setProperty('--cvn-ui-user-surface', inheritTheme ? 'var(--SmartThemeUserMesBlurTintColor, var(--SmartThemeBlurTintColor, #303030))' : cssRgba(settings.uiUserSurfaceColor, settings.uiUserSurfaceOpacity));
+        this.root.style.setProperty('--cvn-ui-assistant-surface', inheritTheme ? 'var(--SmartThemeBotMesBlurTintColor, var(--SmartThemeBlurTintColor, #303030))' : cssRgba(settings.uiAssistantSurfaceColor, settings.uiAssistantSurfaceOpacity));
+        this.root.style.setProperty('--cvn-ui-text', inheritTheme ? 'var(--SmartThemeBodyColor, #eeeeee)' : settings.uiTextColor);
+        this.root.style.setProperty('--cvn-ui-muted', inheritTheme ? 'var(--SmartThemeEmColor, #aaaaaa)' : settings.uiMutedColor);
+        this.root.style.setProperty('--cvn-ui-accent', inheritTheme ? 'var(--SmartThemeUnderlineColor, #d8a45b)' : settings.uiAccentColor);
+        this.root.style.setProperty('--cvn-ui-italic', inheritTheme ? 'var(--SmartThemeItalicsColor, var(--SmartThemeEmColor, #aaaaaa))' : settings.uiItalicColor);
+        this.root.style.setProperty('--cvn-ui-quote', inheritTheme ? 'var(--SmartThemeQuoteColor, #d8a45b)' : settings.uiQuoteColor);
+        this.root.style.setProperty('--cvn-ui-border', inheritTheme ? 'var(--SmartThemeBorderColor, #777777)' : settings.uiBorderColor);
+        this.root.style.setProperty('--cvn-ui-shadow', inheritTheme ? 'rgba(0,0,0,.25)' : cssRgba(settings.uiShadowColor, settings.uiShadowOpacity));
+        this.root.style.setProperty('--cvn-ui-shadow-width', `${settings.uiShadowWidth}px`);
+        this.root.style.setProperty('--cvn-ui-radius', `${settings.uiCornerRadius}px`);
+        this.root.style.setProperty('--cvn-ui-blur', `${settings.uiBackdropBlur}px`);
+        this.root.style.setProperty('--cvn-ui-font', inheritTheme ? 'var(--uiFont, system-ui, sans-serif)' : settings.uiFontFamily);
+        this.root.style.setProperty('--cvn-ui-chat-font', inheritTheme ? 'var(--chatFont, Georgia, serif)' : settings.uiChatFontFamily);
+        this.root.style.setProperty('--cvn-ui-heading-font', inheritTheme ? 'var(--headingFont, Georgia, serif)' : settings.uiHeadingFontFamily);
         this.root.style.setProperty('--cvn-sprite-scale', String(settings.spriteScale / 100));
         this.root.style.setProperty('--cvn-active-scale', String(settings.activeSpeakerScale / 100));
         this.root.style.setProperty('--cvn-focus-transition', `${settings.focusTransition}ms`);

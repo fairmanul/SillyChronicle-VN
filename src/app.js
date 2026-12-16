@@ -1,6 +1,7 @@
 import { loadSettings, saveSettings } from './config.js';
 import { SpriteRepository } from './sprites.js';
 import { buildTimeline, VNRenderer } from './renderer.js';
+import { BUILTIN_PRESETS, PRESET_KEYS, applyPresetValues, listPresetEntries, snapshotAppearance } from './presets.js';
 
 const PANEL_ID = 'chronicle-vn-settings';
 const BODY_CLASS = 'chronicle-vn-active';
@@ -37,6 +38,10 @@ function makeText(id, label, key, placeholder = '') {
     return `<div class="cvn-control"><label for="${id}">${label}</label><input id="${id}" type="text" data-setting="${key}" placeholder="${placeholder}"></div>`;
 }
 
+function makeSelect(id, label, key, options) {
+    return `<div class="cvn-control"><label for="${id}">${label}</label><select id="${id}" data-setting="${key}">${options.map(option => `<option value="${option.value}">${option.label}</option>`).join('')}</select></div>`;
+}
+
 function makeTextarea(id, label, key, placeholder = '', rows = 3) {
     return `<div class="cvn-control cvn-control-column"><label for="${id}">${label}</label><textarea id="${id}" rows="${rows}" data-setting="${key}" placeholder="${placeholder}"></textarea></div>`;
 }
@@ -54,6 +59,55 @@ function makeSettingsMarkup() {
                     <button id="cvn-open-toggle" class="menu_button">Open Reader</button>
                     <button id="cvn-refresh-sprites" class="menu_button">Refresh sprites</button>
                 </div>
+
+                <details open class="cvn-settings-section cvn-appearance-section">
+                    <summary>Interface appearance & presets</summary>
+                    <div class="cvn-preset-toolbar">
+                        <div class="cvn-control cvn-preset-select-control">
+                            <label for="cvn-preset-select">Appearance preset</label>
+                            <select id="cvn-preset-select"></select>
+                        </div>
+                        <div class="cvn-preset-actions">
+                            <input id="cvn-preset-name" type="text" maxlength="80" placeholder="Name your preset" aria-label="Preset name">
+                            <button id="cvn-apply-preset" class="menu_button">Apply</button>
+                            <button id="cvn-save-preset" class="menu_button">Save as…</button>
+                            <button id="cvn-delete-preset" class="menu_button">Delete</button>
+                            <button id="cvn-export-preset" class="menu_button">Export</button>
+                            <button id="cvn-import-preset" class="menu_button">Import</button>
+                            <input id="cvn-import-file" type="file" accept="application/json,.json" hidden>
+                        </div>
+                        <small id="cvn-preset-status" class="cvn-preset-status" role="status">Built-in presets are included. Save your current appearance under a custom name.</small>
+                    </div>
+                    <div class="cvn-appearance-grid">
+                        ${makeColor('cvn-ui-bg-color', 'Reader backdrop', 'uiBackgroundColor')}
+                        ${makeColor('cvn-ui-panel-color', 'Dialogue / panel', 'uiPanelColor')}
+                        ${makeRange('cvn-ui-panel-opacity', 'Panel opacity', 'uiPanelOpacity', 0, 100, 1, '%')}
+                        ${makeColor('cvn-ui-surface-color', 'General surface', 'uiSurfaceColor')}
+                        ${makeRange('cvn-ui-surface-opacity', 'Surface opacity', 'uiSurfaceOpacity', 0, 100, 1, '%')}
+                        ${makeColor('cvn-ui-user-surface-color', 'User dialogue surface', 'uiUserSurfaceColor')}
+                        ${makeRange('cvn-ui-user-surface-opacity', 'User surface opacity', 'uiUserSurfaceOpacity', 0, 100, 1, '%')}
+                        ${makeColor('cvn-ui-assistant-surface-color', 'Assistant dialogue surface', 'uiAssistantSurfaceColor')}
+                        ${makeRange('cvn-ui-assistant-surface-opacity', 'Assistant surface opacity', 'uiAssistantSurfaceOpacity', 0, 100, 1, '%')}
+                        ${makeColor('cvn-ui-text-color', 'Main text', 'uiTextColor')}
+                        ${makeColor('cvn-ui-muted-color', 'Secondary text', 'uiMutedColor')}
+                        ${makeColor('cvn-ui-accent-color', 'Accent', 'uiAccentColor')}
+                        ${makeColor('cvn-ui-italic-color', 'Italic text', 'uiItalicColor')}
+                        ${makeColor('cvn-ui-quote-color', 'Quote text', 'uiQuoteColor')}
+                        ${makeColor('cvn-ui-border-color', 'Borders', 'uiBorderColor')}
+                        ${makeColor('cvn-ui-shadow-color', 'Shadow colour', 'uiShadowColor')}
+                        ${makeRange('cvn-ui-shadow-opacity', 'UI shadow opacity', 'uiShadowOpacity', 0, 100, 1, '%')}
+                        ${makeRange('cvn-ui-shadow-width', 'UI shadow width', 'uiShadowWidth', 0, 24, 1, 'px')}
+                        ${makeRange('cvn-ui-radius', 'Corner radius', 'uiCornerRadius', 0, 16, 1, 'px')}
+                        ${makeRange('cvn-ui-blur', 'Backdrop blur', 'uiBackdropBlur', 0, 20, 1, 'px')}
+                    </div>
+                    <div class="cvn-appearance-grid cvn-appearance-selects">
+                        <div class="cvn-control"><label for="cvn-ui-density">Interface density</label><select id="cvn-ui-density" data-setting="uiDensity"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></div>
+                        ${makeSelect('cvn-ui-font', 'Interface font', 'uiFontFamily', [{value:'IBM Plex Sans',label:'IBM Plex Sans'},{value:'system-ui',label:'System UI'},{value:'Arial',label:'Arial'},{value:'Lora',label:'Lora'}])}
+                        ${makeSelect('cvn-ui-chat-font', 'Dialogue font', 'uiChatFontFamily', [{value:'Lora',label:'Lora'},{value:'Georgia',label:'Georgia'},{value:'IBM Plex Sans',label:'IBM Plex Sans'},{value:'serif',label:'Serif'}])}
+                        ${makeSelect('cvn-ui-heading-font', 'Heading font', 'uiHeadingFontFamily', [{value:'Cormorant Garamond',label:'Cormorant Garamond'},{value:'Lora',label:'Lora'},{value:'Georgia',label:'Georgia'},{value:'serif',label:'Serif'}])}
+                    </div>
+                    <p class="cvn-help">These settings affect Chronicle only, not SillyTavern's global theme. Mists of Gopło Light and Dark use the palette and typography from your uploaded theme files.</p>
+                </details>
 
                 <details open class="cvn-settings-section">
                     <summary>Reader layout</summary>
@@ -186,12 +240,85 @@ function settingElementValue(element, value) {
     }
 }
 
+function cssRgba(hex, opacity = 100) {
+    const value = /^#[0-9a-f]{6}$/i.test(String(hex ?? '')) ? String(hex) : '#000000';
+    const number = Number.parseInt(value.slice(1), 16);
+    const alpha = Math.max(0, Math.min(100, Number(opacity) || 0)) / 100;
+    return `rgba(${(number >> 16) & 255}, ${(number >> 8) & 255}, ${number & 255}, ${alpha})`;
+}
+
+function applyInterfaceTheme(wrapper, settings) {
+    if (!wrapper) return;
+    const style = wrapper.style;
+    style.setProperty('--cvn-ui-bg', settings.uiBackgroundColor);
+    style.setProperty('--cvn-ui-panel', cssRgba(settings.uiPanelColor, settings.uiPanelOpacity));
+    style.setProperty('--cvn-ui-surface', cssRgba(settings.uiSurfaceColor, settings.uiSurfaceOpacity));
+    style.setProperty('--cvn-ui-user-surface', cssRgba(settings.uiUserSurfaceColor, settings.uiUserSurfaceOpacity));
+    style.setProperty('--cvn-ui-assistant-surface', cssRgba(settings.uiAssistantSurfaceColor, settings.uiAssistantSurfaceOpacity));
+    style.setProperty('--cvn-ui-text', settings.uiTextColor);
+    style.setProperty('--cvn-ui-muted', settings.uiMutedColor);
+    style.setProperty('--cvn-ui-accent', settings.uiAccentColor);
+    style.setProperty('--cvn-ui-italic', settings.uiItalicColor);
+    style.setProperty('--cvn-ui-quote', settings.uiQuoteColor);
+    style.setProperty('--cvn-settings-quote', settings.uiQuoteColor);
+    style.setProperty('--cvn-ui-border', settings.uiBorderColor);
+    style.setProperty('--cvn-ui-shadow', cssRgba(settings.uiShadowColor, settings.uiShadowOpacity));
+    style.setProperty('--cvn-ui-shadow-width', `${settings.uiShadowWidth}px`);
+    style.setProperty('--cvn-ui-radius', `${settings.uiCornerRadius}px`);
+    style.setProperty('--cvn-ui-blur', `${settings.uiBackdropBlur}px`);
+    style.setProperty('--cvn-ui-font', settings.uiFontFamily);
+    style.setProperty('--cvn-ui-chat-font', settings.uiChatFontFamily);
+    style.setProperty('--cvn-ui-heading-font', settings.uiHeadingFontFamily);
+    wrapper.dataset.density = settings.uiDensity;
+    wrapper.dataset.skin = settings.skin === 'inherit' ? 'inherit' : 'mists';
+}
+
 function refreshAppearance(controller) {
     controller.renderer?.applyAppearance(controller.settings);
+    applyInterfaceTheme(controller.settingsWrapper, controller.settings);
+}
+
+function populatePresetSelect(wrapper, settings) {
+    const select = wrapper.querySelector('#cvn-preset-select');
+    if (!select) return;
+    const entries = listPresetEntries(settings);
+    if (!entries.some(entry => entry.id === settings.activePresetId)) {
+        entries.unshift({ id: '__custom__', name: 'Custom appearance', builtin: false });
+    }
+    select.replaceChildren(...entries.map(entry => {
+        const option = document.createElement('option');
+        option.value = entry.id;
+        option.textContent = `${entry.name}${entry.builtin ? ' · built-in' : ''}`;
+        option.dataset.builtin = String(entry.builtin);
+        return option;
+    }));
+    select.value = settings.activePresetId || '__custom__';
+}
+
+function syncSettingsControls(wrapper, settings) {
+    for (const element of wrapper.querySelectorAll('[data-setting]')) {
+        settingElementValue(element, settings[element.dataset.setting]);
+    }
+}
+
+function presetStatus(wrapper, message) {
+    const status = wrapper.querySelector('#cvn-preset-status');
+    if (status) status.textContent = message;
+}
+
+function slugifyPresetName(name) {
+    return String(name).normalize('NFKD').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || 'chronicle-preset';
 }
 
 function appendSettingsPanel(context, controller) {
-    if (document.getElementById(PANEL_ID)) return true;
+    const existing = document.getElementById(PANEL_ID);
+    if (existing) {
+        controller.settingsWrapper = existing;
+        return true;
+    }
     const host = document.querySelector('#extensions_settings') || document.querySelector('#extensions_settings2');
     if (!host) return false;
 
@@ -199,6 +326,7 @@ function appendSettingsPanel(context, controller) {
     wrapper.id = PANEL_ID;
     wrapper.innerHTML = makeSettingsMarkup();
     host.append(wrapper);
+    controller.settingsWrapper = wrapper;
 
     const settings = controller.settings;
     for (const element of wrapper.querySelectorAll('[data-setting]')) {
@@ -212,21 +340,142 @@ function appendSettingsPanel(context, controller) {
             else value = element.value;
             if ((element.type === 'number' || element.type === 'range') && !Number.isFinite(value)) value = settings[key];
             settings[key] = value;
+            // A direct edit is now a custom, unsaved appearance until saved under a name.
+            if (PRESET_KEYS.includes(key)) settings.activePresetId = '';
             refreshAppearance(controller);
             if (persist) controller.persist();
-            if (persist && controller.active) controller.refresh();
+            if (persist && controller.active) controller.refresh().catch(error => console.error('[Chronicle VN] Settings refresh failed:', error));
             if (element.type === 'range') settingElementValue(element, value);
+            if (PRESET_KEYS.includes(key)) {
+                populatePresetSelect(wrapper, settings);
+                presetStatus(wrapper, 'Appearance modified. Save as a preset to keep a named version.');
+            }
         };
 
         element.addEventListener(element.type === 'range' ? 'input' : 'change', () => update(false));
         element.addEventListener('change', () => update(true));
     }
 
+    const applyPresetById = id => {
+        let presetData = BUILTIN_PRESETS[id];
+        if (!presetData) presetData = settings.savedPresets?.[id];
+        if (!presetData) return false;
+        const rawValues = presetData.values && typeof presetData.values === 'object' ? presetData.values : presetData;
+        const validated = loadSettings({ extensionSettings: { chronicle_vn_reader: rawValues } });
+        applyPresetValues(settings, { values: snapshotAppearance(validated) });
+        settings.activePresetId = id;
+        const presetNameInput = wrapper.querySelector('#cvn-preset-name');
+        if (presetNameInput) presetNameInput.value = presetData.name || id;
+        syncSettingsControls(wrapper, settings);
+        populatePresetSelect(wrapper, settings);
+        refreshAppearance(controller);
+        controller.persist();
+        if (controller.active) controller.refresh().catch(error => console.error('[Chronicle VN] Preset refresh failed:', error));
+        presetStatus(wrapper, `Applied “${presetData.name || id}”.`);
+        return true;
+    };
+
+    const presetSelect = wrapper.querySelector('#cvn-preset-select');
+    populatePresetSelect(wrapper, settings);
+    presetSelect?.addEventListener('change', () => {
+        const id = presetSelect.value;
+        if (id === '__custom__') return;
+        applyPresetById(id);
+    });
+    wrapper.querySelector('#cvn-apply-preset')?.addEventListener('click', () => {
+        if (presetSelect?.value === '__custom__') {
+            presetStatus(wrapper, 'Choose a built-in or saved preset first.');
+            return;
+        }
+        applyPresetById(presetSelect?.value);
+    });
+    wrapper.querySelector('#cvn-save-preset')?.addEventListener('click', () => {
+        const name = wrapper.querySelector('#cvn-preset-name')?.value?.trim();
+        if (!name) {
+            presetStatus(wrapper, 'Enter a name for the preset first.');
+            wrapper.querySelector('#cvn-preset-name')?.focus();
+            return;
+        }
+        const baseId = slugifyPresetName(name);
+        let id = baseId;
+        let suffix = 2;
+        while (settings.savedPresets[id] || BUILTIN_PRESETS[id]) id = `${baseId}-${suffix++}`;
+        settings.savedPresets[id] = { name: name.trim().slice(0, 80), values: snapshotAppearance(settings), version: 1 };
+        settings.activePresetId = id;
+        populatePresetSelect(wrapper, settings);
+        controller.persist();
+        presetSelect.value = id;
+        presetStatus(wrapper, `Saved “${settings.savedPresets[id].name}”.`);
+    });
+    wrapper.querySelector('#cvn-delete-preset')?.addEventListener('click', () => {
+        const id = presetSelect?.value;
+        if (!id || !settings.savedPresets[id]) {
+            presetStatus(wrapper, 'Built-in presets cannot be deleted.');
+            return;
+        }
+        const name = settings.savedPresets[id].name;
+        if (!window.confirm(`Delete the preset “${name}”?`)) return;
+        delete settings.savedPresets[id];
+        if (settings.activePresetId === id) settings.activePresetId = 'mists-goplo-dark';
+        applyPresetById(settings.activePresetId);
+        populatePresetSelect(wrapper, settings);
+        presetStatus(wrapper, `Deleted “${name}”.`);
+    });
+    wrapper.querySelector('#cvn-export-preset')?.addEventListener('click', () => {
+        const id = presetSelect?.value;
+        const data = BUILTIN_PRESETS[id] || settings.savedPresets?.[id];
+        if (!data) {
+            presetStatus(wrapper, 'Select a preset to export.');
+            return;
+        }
+        const payload = { format: 'chronicle-vn-preset', version: 1, name: data.name, values: snapshotAppearance(data.values || data) };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `chronicle-vn-${slugifyPresetName(data.name)}.json`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        presetStatus(wrapper, `Exported “${data.name}”.`);
+    });
+    const importInput = wrapper.querySelector('#cvn-import-file');
+    wrapper.querySelector('#cvn-import-preset')?.addEventListener('click', () => importInput?.click());
+    importInput?.addEventListener('change', async () => {
+        const file = importInput.files?.[0];
+        if (!file) return;
+        try {
+            const parsed = JSON.parse(await file.text());
+            if (parsed.format !== 'chronicle-vn-preset' || !parsed.values || typeof parsed.values !== 'object') {
+                throw new Error('This is not a Chronicle VN preset file.');
+            }
+            const safeName = String(parsed.name || file.name.replace(/\.json$/i, '')).trim().slice(0, 80) || 'Imported preset';
+            const baseId = slugifyPresetName(safeName);
+            let id = baseId;
+            let suffix = 2;
+            while (settings.savedPresets[id] || BUILTIN_PRESETS[id]) id = `${baseId}-${suffix++}`;
+            const importedSettings = loadSettings({ extensionSettings: { chronicle_vn_reader: parsed.values } });
+            const safeValues = {};
+            for (const key of PRESET_KEYS) safeValues[key] = importedSettings[key];
+            settings.savedPresets[id] = { name: safeName, values: safeValues, version: 1 };
+            settings.activePresetId = id;
+            const presetNameInput = wrapper.querySelector('#cvn-preset-name');
+            if (presetNameInput) presetNameInput.value = safeName;
+            applyPresetById(id);
+            presetStatus(wrapper, `Imported and applied “${safeName}”.`);
+        } catch (error) {
+            console.error('[Chronicle VN] Preset import failed:', error);
+            presetStatus(wrapper, `Import failed: ${error.message}`);
+        } finally {
+            importInput.value = '';
+        }
+    });
+
     wrapper.querySelector('#cvn-open-toggle')?.addEventListener('click', () => controller.toggle());
     wrapper.querySelector('#cvn-refresh-sprites')?.addEventListener('click', () => {
         controller.spriteRepository.clear();
         controller.refresh();
     });
+    applyInterfaceTheme(wrapper, settings);
     return true;
 }
 
@@ -270,6 +519,9 @@ export function initializeChronicleVN() {
         settings,
         spriteRepository,
         renderer: null,
+        settingsWrapper: null,
+        settingsObserver: null,
+        cleanupCallbacks: [],
         timeline: [],
         cursor: 0,
         partCursor: 0,
@@ -343,7 +595,10 @@ export function initializeChronicleVN() {
             this.timeline = buildTimeline(currentContext());
             this.cursor = Math.max(0, this.timeline.length - 1);
             this.partCursor = 0;
-            this.refresh({ preferLatest: true, preserveChatIndex: false });
+            this.refresh({ preferLatest: true, preserveChatIndex: false }).catch(error => {
+                console.error('[Chronicle VN] Could not open the reader:', error);
+                this.close();
+            });
             updateOpenButton();
         },
         async close() {
@@ -387,7 +642,18 @@ export function initializeChronicleVN() {
             return nativeSendFromReader(text);
         },
         toggle() {
-            if (this.active) this.close(); else this.open();
+            if (this.active) return this.close();
+            return this.open();
+        },
+        async dispose() {
+            await this.close();
+            this.settingsObserver?.disconnect();
+            this.settingsObserver = null;
+            for (const cleanup of this.cleanupCallbacks.splice(0)) {
+                try { cleanup(); } catch (error) { console.debug('[Chronicle VN] Cleanup callback failed:', error); }
+            }
+            this.settingsWrapper?.remove();
+            this.settingsWrapper = null;
         },
     };
 
@@ -401,10 +667,13 @@ export function initializeChronicleVN() {
     });
 
     if (!appendSettingsPanel(context, controller) && document.body) {
-        const settingsObserver = new MutationObserver(() => {
-            if (appendSettingsPanel(currentContext(), controller)) settingsObserver.disconnect();
+        controller.settingsObserver = new MutationObserver(() => {
+            if (appendSettingsPanel(currentContext(), controller)) {
+                controller.settingsObserver?.disconnect();
+                controller.settingsObserver = null;
+            }
         });
-        settingsObserver.observe(document.body, { childList: true, subtree: true });
+        controller.settingsObserver.observe(document.body, { childList: true, subtree: true });
     }
 
     const eventSource = context.eventSource;
@@ -420,24 +689,36 @@ export function initializeChronicleVN() {
     for (const eventName of refreshEvents) {
         const eventType = eventTypes[eventName];
         if (!eventType) continue;
-        eventSource?.on?.(eventType, () => {
+        const handler = () => {
             const wasAtEnd = controller.cursor >= controller.timeline.length - 1;
-            controller.refresh({ preferLatest: wasAtEnd, preserveChatIndex: !wasAtEnd });
+            controller.refresh({ preferLatest: wasAtEnd, preserveChatIndex: !wasAtEnd })
+                .catch(error => console.error(`[Chronicle VN] Refresh failed after ${eventName}:`, error));
+        };
+        eventSource?.on?.(eventType, handler);
+        controller.cleanupCallbacks.push(() => {
+            if (typeof eventSource?.off === 'function') eventSource.off(eventType, handler);
+            else eventSource?.removeListener?.(eventType, handler);
         });
     }
 
     const chatChanged = eventTypes.CHAT_CHANGED;
     if (chatChanged) {
-        eventSource?.on?.(chatChanged, () => {
+        const chatHandler = () => {
             controller.timeline = [];
             controller.cursor = 0;
             controller.partCursor = 0;
             controller.spriteRepository.clear();
-            if (controller.active) controller.refresh({ preferLatest: true, preserveChatIndex: false });
+            if (controller.active) controller.refresh({ preferLatest: true, preserveChatIndex: false })
+                .catch(error => console.error('[Chronicle VN] Refresh failed after chat change:', error));
+        };
+        eventSource?.on?.(chatChanged, chatHandler);
+        controller.cleanupCallbacks.push(() => {
+            if (typeof eventSource?.off === 'function') eventSource.off(chatChanged, chatHandler);
+            else eventSource?.removeListener?.(chatChanged, chatHandler);
         });
     }
 
-    document.addEventListener('fullscreenchange', () => {
+    const onFullscreenChange = () => {
         if (!controller.active) return;
         const isRootFullscreen = document.fullscreenElement === controller.renderer.root;
         if (controller.isFullscreen && !isRootFullscreen) {
@@ -447,7 +728,9 @@ export function initializeChronicleVN() {
             controller.isFullscreen = true;
             controller.renderer.setFullscreen(true, false);
         }
-    });
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    controller.cleanupCallbacks.push(() => document.removeEventListener('fullscreenchange', onFullscreenChange));
 
     const onKeyDown = event => {
         if (!controller.active) return;
@@ -477,7 +760,10 @@ export function initializeChronicleVN() {
         }
     };
     document.addEventListener('keydown', onKeyDown);
+    controller.cleanupCallbacks.push(() => document.removeEventListener('keydown', onKeyDown));
 
     updateOpenButton();
-    console.info('[Chronicle VN] Initialized. Chat messages remain read-only; reader input is routed through SillyTavern native send handling.');
+    refreshAppearance(controller);
+    console.info('[Chronicle VN] Initialized after SillyTavern APP_INITIALIZED.');
+    return controller;
 }

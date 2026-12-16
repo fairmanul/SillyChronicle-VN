@@ -4,9 +4,14 @@
  * classes so theme and Regex extension selectors can target it normally.
  */
 
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&display=swap');
+
 /* Reader owns the visible canvas while active. Keep #chat in the DOM: other
    extensions and SillyTavern still use it as the authoritative conversation. */
 body.chronicle-vn-active #chat {
+    overflow: hidden !important;
+}
+body.chronicle-vn-active #chat > .mes {
     visibility: hidden !important;
     pointer-events: none !important;
 }
@@ -30,16 +35,48 @@ body.chronicle-vn-browser-fullscreen #top-settings-holder,
 body.chronicle-vn-browser-fullscreen #left-nav-panel,
 body.chronicle-vn-browser-fullscreen #right-nav-panel,
 body.chronicle-vn-browser-fullscreen #send_form,
-body.chronicle-vn-browser-fullscreen #sheld > #chat {
+body.chronicle-vn-browser-fullscreen #chat > .mes {
     visibility: hidden !important;
     pointer-events: none !important;
 }
 
 /* ------------------------------ Settings ------------------------------ */
+#chronicle-vn-settings {
+    --cvn-settings-panel: var(--cvn-ui-panel, color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 94%, transparent));
+    --cvn-settings-surface: var(--cvn-ui-surface, color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 45%, transparent));
+    --cvn-settings-text: var(--cvn-ui-text, var(--SmartThemeBodyColor));
+    --cvn-settings-muted: var(--cvn-ui-muted, var(--SmartThemeEmColor, var(--SmartThemeBodyColor)));
+    --cvn-settings-accent: var(--cvn-ui-accent, var(--SmartThemeUnderlineColor));
+    --cvn-settings-border: var(--cvn-ui-border, var(--SmartThemeBorderColor));
+    font-family: var(--cvn-ui-font, var(--uiFont, system-ui, sans-serif));
+    color: var(--cvn-settings-text);
+}
+#chronicle-vn-settings[data-skin="inherit"] {
+    --cvn-settings-panel: var(--SmartThemeBlurTintColor, #222);
+    --cvn-settings-surface: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 45%, transparent);
+    --cvn-settings-text: var(--SmartThemeBodyColor);
+    --cvn-settings-muted: var(--SmartThemeEmColor, var(--SmartThemeBodyColor));
+    --cvn-settings-accent: var(--SmartThemeUnderlineColor);
+    --cvn-settings-border: var(--SmartThemeBorderColor);
+    --cvn-ui-font: var(--uiFont, system-ui, sans-serif);
+    --cvn-ui-chat-font: var(--chatFont, Georgia, serif);
+    --cvn-ui-heading-font: var(--headingFont, Georgia, serif);
+    --cvn-settings-quote: var(--SmartThemeQuoteColor, var(--SmartThemeBodyColor));
+}
+#chronicle-vn-settings .inline-drawer {
+    border: 1px solid var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-settings-panel);
+    box-shadow: 0 5px calc(var(--cvn-ui-shadow-width, 2px) * 5) var(--cvn-ui-shadow, rgba(0,0,0,.2));
+    font-family: var(--cvn-ui-font, var(--uiFont, system-ui, sans-serif));
+}
+#chronicle-vn-settings .inline-drawer-toggle,
+#chronicle-vn-settings .inline-drawer-content { color: var(--cvn-settings-text); }
+#chronicle-vn-settings .inline-drawer-content { padding: 10px; }
 #chronicle-vn-settings .cvn-settings-intro,
 #chronicle-vn-settings .cvn-help,
 #chronicle-vn-settings .cvn-settings-note {
-    color: var(--SmartThemeEmColor, var(--SmartThemeBodyColor));
+    color: var(--cvn-settings-muted);
     line-height: 1.5;
     margin: 6px 0 12px;
 }
@@ -54,13 +91,13 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
 #chronicle-vn-settings .cvn-settings-section {
     margin: 10px 0;
     padding: 8px 10px;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(130, 110, 80, .6));
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 45%, transparent);
+    border: 1px solid var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-settings-surface);
 }
 
 #chronicle-vn-settings .cvn-settings-section > summary {
-    color: var(--SmartThemeUnderlineColor, #b58c55);
+    color: var(--cvn-settings-accent);
     cursor: pointer;
     font-weight: 700;
     letter-spacing: .035em;
@@ -84,33 +121,91 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     width: 58px;
     height: 34px;
     padding: 2px;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(130, 110, 80, .6));
-    border-radius: 2px;
-    background: var(--SmartThemeBlurTintColor, #222);
+    border: 1px solid var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 2px);
+    background: var(--cvn-settings-panel);
     cursor: pointer;
 }
 
 #chronicle-vn-settings .cvn-control-column { align-items: stretch; }
 #chronicle-vn-settings .cvn-checkbox { display: flex; gap: 8px; align-items: center; margin: 7px 0; }
 #chronicle-vn-settings .cvn-range-line { display: grid; grid-template-columns: minmax(0, 1fr) 58px; align-items: center; gap: 10px; }
-#chronicle-vn-settings .cvn-range-line output { color: var(--SmartThemeUnderlineColor, #b58c55); text-align: right; font-variant-numeric: tabular-nums; }
+#chronicle-vn-settings .cvn-range-line output { color: var(--cvn-settings-accent); text-align: right; font-variant-numeric: tabular-nums; }
 #chronicle-vn-settings .cvn-range-control small[data-unit] { display: none; }
 #chronicle-vn-settings .cvn-help { display: block; opacity: .82; }
 #chronicle-vn-settings .cvn-settings-note {
-    border-left: 3px solid var(--SmartThemeUnderlineColor, #9b7546);
+    border-left: 3px solid var(--cvn-settings-accent);
     padding: 9px 12px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 60%, transparent);
+    background: var(--cvn-settings-surface);
     overflow-wrap: anywhere;
 }
 #chronicle-vn-settings pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+
+#chronicle-vn-settings .cvn-preset-toolbar {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr);
+    gap: 8px;
+    padding: 10px;
+    margin: 8px 0 12px;
+    border: 1px solid var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-settings-surface);
+}
+#chronicle-vn-settings .cvn-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#chronicle-vn-settings .cvn-preset-actions input[type="text"] {
+    flex: 1 1 160px;
+    min-width: 150px;
+    padding: 7px 9px;
+    border: 1px solid var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-settings-surface);
+    color: var(--cvn-settings-text);
+    font-family: var(--cvn-ui-font, inherit);
+}
+#chronicle-vn-settings .cvn-preset-actions button {
+    border: 1px solid var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    padding: 5px 9px;
+    color: var(--cvn-settings-text);
+    background: var(--cvn-settings-panel);
+}
+#chronicle-vn-settings .cvn-preset-actions button:hover { border-color: var(--cvn-settings-accent); }
+#chronicle-vn-settings .cvn-preset-status { color: var(--cvn-settings-muted); min-height: 1.3em; }
+#chronicle-vn-settings .cvn-appearance-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+}
+#chronicle-vn-settings .cvn-appearance-grid .cvn-color-control { display: grid; grid-template-columns: minmax(0,1fr) 58px; align-items: center; }
+#chronicle-vn-settings .cvn-appearance-grid .cvn-color-control label { min-width: 0; }
+#chronicle-vn-settings .cvn-appearance-selects { margin-top: 8px; }
+#chronicle-vn-settings[data-density="compact"] .cvn-settings-section { margin: 5px 0; padding: 5px 8px; }
+#chronicle-vn-settings[data-density="compact"] .cvn-control { margin: 5px 0; gap: 2px; }
+#chronicle-vn-settings[data-density="compact"] .cvn-checkbox { margin: 4px 0; }
+#chronicle-vn-settings input[type="text"],
+#chronicle-vn-settings input[type="number"],
+#chronicle-vn-settings select,
+#chronicle-vn-settings textarea {
+    color: var(--cvn-settings-text);
+    border-color: var(--cvn-settings-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-settings-panel);
+    font-family: var(--cvn-ui-font, inherit);
+}
+#chronicle-vn-settings .cvn-settings-note code,
+#chronicle-vn-settings .cvn-settings-note pre { color: var(--cvn-settings-quote, var(--cvn-settings-text)); }
+@media (max-width: 520px) {
+    #chronicle-vn-settings .cvn-appearance-grid { grid-template-columns: minmax(0,1fr); }
+}
+
 /* ----------------------------- Reader shell --------------------------- */
 #chronicle-vn-overlay {
-    --cvn-accent: var(--SmartThemeUnderlineColor, #b58c55);
-    --cvn-body: var(--SmartThemeBodyColor, #e8e0d1);
-    --cvn-muted: var(--SmartThemeEmColor, #aaa08f);
-    --cvn-panel: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1b1b18) 94%, transparent);
-    --cvn-border: var(--SmartThemeBorderColor, rgba(164, 139, 99, .75));
+    --cvn-accent: var(--cvn-ui-accent, var(--SmartThemeUnderlineColor, #b58c55));
+    --cvn-body: var(--cvn-ui-text, var(--SmartThemeBodyColor, #e8e0d1));
+    --cvn-muted: var(--cvn-ui-muted, var(--SmartThemeEmColor, #aaa08f));
+    --cvn-panel: var(--cvn-ui-panel, color-mix(in srgb, var(--SmartThemeBlurTintColor, #1b1b18) 94%, transparent));
+    --cvn-border: var(--cvn-ui-border, var(--SmartThemeBorderColor, rgba(164, 139, 99, .75)));
     --cvn-name-color: #c49b60;
     --cvn-text-color: #e8e0d1;
     --cvn-transition-speed: 220ms;
@@ -143,11 +238,13 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     overflow: hidden;
     box-sizing: border-box;
     color: var(--cvn-body);
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #171815) 16%, transparent);
+    background: var(--cvn-ui-bg, color-mix(in srgb, var(--SmartThemeBlurTintColor, #171815) 16%, transparent));
     isolation: isolate;
-    font-family: var(--uiFont, system-ui, sans-serif);
+    font-family: var(--cvn-ui-font, var(--uiFont, system-ui, sans-serif));
     border: 1px solid var(--cvn-border);
-    box-shadow: 0 12px 44px rgba(0, 0, 0, .25);
+    border-radius: var(--cvn-ui-radius, 3px);
+    box-shadow: 0 12px calc(12px + var(--cvn-ui-shadow-width, 2px) * 10) var(--cvn-ui-shadow, rgba(0, 0, 0, .25));
+    backdrop-filter: blur(var(--cvn-ui-blur, 0px));
 }
 
 #chronicle-vn-overlay * { box-sizing: border-box; }
@@ -162,17 +259,23 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     background: #11130f;
     box-shadow: none;
 }
-#chronicle-vn-overlay[data-skin="inherit"] { --cvn-panel: var(--SmartThemeBlurTintColor, rgba(20, 20, 20, .94)); }
-#chronicle-vn-overlay[data-skin="mists"] { --cvn-panel: color-mix(in srgb, var(--SmartThemeBlurTintColor, #181a18) 95%, transparent); }
+#chronicle-vn-overlay[data-skin="inherit"] {
+    --cvn-accent: var(--SmartThemeUnderlineColor, #b58c55);
+    --cvn-body: var(--SmartThemeBodyColor, #e8e0d1);
+    --cvn-muted: var(--SmartThemeEmColor, #aaa08f);
+    --cvn-panel: var(--SmartThemeBlurTintColor, rgba(20, 20, 20, .94));
+    --cvn-border: var(--SmartThemeBorderColor, rgba(164, 139, 99, .75));
+}
+#chronicle-vn-overlay[data-skin="mists"] { --cvn-panel: var(--cvn-ui-panel, color-mix(in srgb, var(--SmartThemeBlurTintColor, #181a18) 95%, transparent)); }
 
 #chronicle-vn-overlay button {
     min-width: 0;
     border: 1px solid var(--cvn-border);
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #252521) 92%, transparent);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-ui-surface, color-mix(in srgb, var(--SmartThemeBlurTintColor, #252521) 92%, transparent));
     color: var(--cvn-body);
     cursor: pointer;
-    font-family: var(--uiFont, system-ui, sans-serif);
+    font-family: var(--cvn-ui-font, var(--uiFont, system-ui, sans-serif));
     transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 #chronicle-vn-overlay button:hover:not(:disabled) { border-color: var(--cvn-accent); background: color-mix(in srgb, var(--cvn-accent) 15%, var(--cvn-panel)); }
@@ -195,7 +298,7 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     min-width: 0;
     overflow: hidden;
     color: var(--cvn-accent);
-    font-family: var(--headingFont, Georgia, serif);
+    font-family: var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
     font-size: 1rem;
     font-weight: 700;
     letter-spacing: .12em;
@@ -325,7 +428,7 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     border: 1px solid color-mix(in srgb, var(--cvn-accent) 55%, transparent);
     background: linear-gradient(145deg, color-mix(in srgb, var(--cvn-accent) 22%, transparent), transparent 60%), var(--cvn-panel);
     color: var(--cvn-accent);
-    font-family: var(--headingFont, Georgia, serif);
+    font-family: var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
     font-size: clamp(2rem, 5vw, 3.5rem);
     box-shadow: 0 8px 25px rgba(0, 0, 0, .25);
 }
@@ -339,7 +442,7 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     border: 1px solid var(--cvn-border);
     background: var(--cvn-panel);
     color: var(--cvn-muted);
-    font-family: var(--headingFont, Georgia, serif);
+    font-family: var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
     font-size: .78rem;
     font-weight: 700;
     text-overflow: ellipsis;
@@ -412,7 +515,7 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     padding: 0 0 0 10px;
     border-left: 3px solid var(--cvn-accent);
     color: var(--cvn-name-color);
-    font-family: var(--headingFont, Georgia, serif);
+    font-family: var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
     font-size: clamp(1rem, 1.3vw, 1.25rem);
     font-weight: 700;
     line-height: 1.2;
@@ -431,15 +534,23 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
     scrollbar-width: thin;
     scrollbar-color: var(--cvn-accent) transparent;
 }
+#chronicle-vn-overlay .cvn-dialogue-text {
+    font-family: var(--cvn-ui-chat-font, var(--chatFont, Georgia, serif));
+    font-size: calc(clamp(.98rem, 1.25vw, 1.2rem) * var(--cvn-dialogue-font-scale) / 100);
+    line-height: var(--cvn-dialogue-line-height);
+}
 #chronicle-vn-overlay .cvn-dialogue-text:not(.mes_text) {
     color: var(--cvn-text-color);
-    font-family: var(--chatFont, Georgia, serif);
+    font-family: var(--cvn-ui-chat-font, var(--chatFont, Georgia, serif));
     font-size: calc(clamp(.98rem, 1.25vw, 1.2rem) * var(--cvn-dialogue-font-scale) / 100);
     line-height: var(--cvn-dialogue-line-height);
 }
 #chronicle-vn-overlay .cvn-dialogue-text > :first-child { margin-top: 0; }
 #chronicle-vn-overlay .cvn-dialogue-text > :last-child { margin-bottom: 0; }
 #chronicle-vn-overlay .cvn-dialogue-text p { margin-top: 0; margin-bottom: .8em; }
+#chronicle-vn-overlay .cvn-dialogue-text em,
+#chronicle-vn-overlay .cvn-dialogue-text i { color: var(--cvn-ui-italic, inherit); }
+#chronicle-vn-overlay .cvn-dialogue-text blockquote { color: var(--cvn-ui-quote, inherit); }
 #chronicle-vn-overlay .cvn-dialogue-text blockquote { margin: .7em 0; padding: .3em .9em; border-left: 3px solid var(--cvn-accent); background: color-mix(in srgb, var(--cvn-accent) 8%, transparent); }
 #chronicle-vn-overlay .cvn-dialogue-text img { max-width: 100%; }
 #chronicle-vn-overlay .cvn-dialogue-text table { max-width: 100%; }
@@ -447,6 +558,11 @@ body.chronicle-vn-browser-fullscreen #sheld > #chat {
 #chronicle-vn-overlay .cvn-dialogue-text .cvn-plain-fallback { white-space: pre-wrap; }
 #chronicle-vn-overlay[data-apply-name-color="on"] .cvn-speaker-name .name_text { color: var(--cvn-name-color); }
 #chronicle-vn-overlay[data-apply-text-color="on"] .cvn-dialogue-text { color: var(--cvn-text-color); }
+
+#chronicle-vn-overlay .cvn-dialogue[is_user="true"] { background: var(--cvn-ui-user-surface, var(--cvn-panel)); }
+#chronicle-vn-overlay .cvn-dialogue[is_user="false"] { background: var(--cvn-ui-assistant-surface, var(--cvn-panel)); }
+#chronicle-vn-overlay[data-density="compact"] .cvn-dialogue-text { padding: 10px 14px; }
+#chronicle-vn-overlay[data-density="compact"] .cvn-dialogue-topline { padding: 5px 9px; }
 
 /* ------------------------------ Layouts -------------------------------- */
 /* Conversation: calm, practical two-column reader. No giant sprites competing

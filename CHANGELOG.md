@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0
+
+- Fixed startup sequencing: the manifest `activate` hook now waits for `APP_INITIALIZED` before inserting the settings UI and registering chat listeners.
+- Added a `disable` hook. Disabling closes the reader, removes its settings panel, disconnects observers, and unregisters event handlers. Enabling triggers SillyTavern's normal page reload and the `activate` hook runs on the next load.
+- Added Mists of Gopło Light/Dark and inherited-theme presets, colour/font controls, and custom preset save/apply/delete/JSON import/export.
+- Added an in-panel preset-name field instead of relying on a browser prompt.
+- Matched the initial Dark preset defaults to its complete palette values.
+- Delayed preset-export URL revocation to avoid interrupting browser downloads.
+- Added startup-lifecycle and preset regression tests.
+
 ## 1.2.0 - 2026-12-17
 
 - Rebuilt embedded conversation/chat/stage layouts with a compact, responsive layout system.

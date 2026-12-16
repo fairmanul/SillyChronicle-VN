@@ -4,6 +4,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     // Main presentation. Fullscreen is a mode that can be toggled from any layout.
     layout: 'conversation', // conversation | stage | chat
     skin: 'mists',
+    activePresetId: 'mists-goplo-dark',
+    savedPresets: {},
     keyboardNavigation: true,
     useSTFormatting: true,
     showHeader: true,
@@ -22,8 +24,34 @@ export const DEFAULT_SETTINGS = Object.freeze({
     maxCastSprites: 6,
 
     // Dialogue styling.
-    speakerNameColor: '#c49b60',
-    dialogueTextColor: '#e8e0d1',
+    speakerNameColor: '#d89e4c',
+    dialogueTextColor: '#dad4c6',
+
+    // Extension interface theme. These values style both the settings panel and reader.
+    uiBackgroundColor: '#181a18',
+    uiPanelColor: '#181a18',
+    uiPanelOpacity: 94,
+    uiSurfaceColor: '#0e100f',
+    uiSurfaceOpacity: 42,
+    uiUserSurfaceColor: '#232724',
+    uiUserSurfaceOpacity: 84,
+    uiAssistantSurfaceColor: '#1a1c1b',
+    uiAssistantSurfaceOpacity: 86,
+    uiTextColor: '#dad4c6',
+    uiMutedColor: '#9aa89e',
+    uiAccentColor: '#d89e4c',
+    uiItalicColor: '#9aa89e',
+    uiQuoteColor: '#ebcf96',
+    uiBorderColor: '#7a6e54',
+    uiShadowColor: '#0a0b0a',
+    uiShadowOpacity: 85,
+    uiShadowWidth: 2,
+    uiFontFamily: 'IBM Plex Sans',
+    uiChatFontFamily: 'Lora',
+    uiHeadingFontFamily: 'Cormorant Garamond',
+    uiCornerRadius: 2,
+    uiDensity: 'comfortable',
+    uiBackdropBlur: 5,
     dialogueFontScale: 100,
     dialogueLineHeight: 165,
     showSpeakerName: true,
@@ -58,8 +86,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     worldSaturation: 100,
     worldSepia: 0,
     worldBlur: 0,
-    worldTintColor: '#68745f',
-    worldTintOpacity: 0,
+    worldTintColor: '#181a18',
+    worldTintOpacity: 8,
 
     // Character tint.
     characterTintColor: '#c9a66b',
@@ -99,6 +127,8 @@ export function loadSettings(context) {
     if (merged.layout === 'fullscreen') merged.layout = 'stage';
     merged.layout = layouts.includes(merged.layout) ? merged.layout : DEFAULT_SETTINGS.layout;
     merged.skin = merged.skin === 'inherit' ? 'inherit' : 'mists';
+    merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
+    merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();
     merged.worldTintColor = /^#[0-9a-f]{6}$/i.test(String(merged.worldTintColor)) ? String(merged.worldTintColor) : DEFAULT_SETTINGS.worldTintColor;
     merged.characterTintColor = /^#[0-9a-f]{6}$/i.test(String(merged.characterTintColor)) ? String(merged.characterTintColor) : DEFAULT_SETTINGS.characterTintColor;
@@ -106,6 +136,15 @@ export function loadSettings(context) {
     merged.speakerNameColor = /^#[0-9a-f]{6}$/i.test(String(merged.speakerNameColor)) ? String(merged.speakerNameColor) : DEFAULT_SETTINGS.speakerNameColor;
     merged.dialogueTextColor = /^#[0-9a-f]{6}$/i.test(String(merged.dialogueTextColor)) ? String(merged.dialogueTextColor) : DEFAULT_SETTINGS.dialogueTextColor;
     merged.letterboxOrientation = merged.letterboxOrientation === 'vertical' ? 'vertical' : 'horizontal';
+    merged.uiDensity = merged.uiDensity === 'compact' ? 'compact' : 'comfortable';
+    for (const key of ['uiBackgroundColor', 'uiPanelColor', 'uiSurfaceColor', 'uiUserSurfaceColor', 'uiAssistantSurfaceColor', 'uiTextColor', 'uiMutedColor', 'uiAccentColor', 'uiItalicColor', 'uiQuoteColor', 'uiBorderColor', 'uiShadowColor']) {
+        if (!/^#[0-9a-f]{6}$/i.test(String(merged[key] ?? ''))) merged[key] = DEFAULT_SETTINGS[key];
+    }
+    const safeFonts = new Set(['IBM Plex Sans', 'Lora', 'Cormorant Garamond', 'system-ui', 'Arial', 'Georgia', 'serif', 'sans-serif']);
+    for (const key of ['uiFontFamily', 'uiChatFontFamily', 'uiHeadingFontFamily']) {
+        const requested = String(merged[key] ?? DEFAULT_SETTINGS[key]).trim().slice(0, 80);
+        merged[key] = safeFonts.has(requested) ? requested : DEFAULT_SETTINGS[key];
+    }
     merged.maxCastSprites = clamp(merged.maxCastSprites, 1, 12, DEFAULT_SETTINGS.maxCastSprites);
 
     const numericRanges = {
@@ -121,6 +160,14 @@ export function loadSettings(context) {
         transitionSpeed: [0, 1500, 220],
         dialogueFontScale: [70, 180, 100],
         dialogueLineHeight: [110, 240, 165],
+        uiPanelOpacity: [0, 100, 94],
+        uiSurfaceOpacity: [0, 100, 42],
+        uiUserSurfaceOpacity: [0, 100, 84],
+        uiAssistantSurfaceOpacity: [0, 100, 86],
+        uiShadowOpacity: [0, 100, 85],
+        uiShadowWidth: [0, 24, 2],
+        uiCornerRadius: [0, 16, 2],
+        uiBackdropBlur: [0, 20, 5],
         worldBrightness: [0, 200, 100],
         worldContrast: [0, 200, 100],
         worldGrayscale: [0, 100, 0],
