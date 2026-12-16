@@ -1,0 +1,13 @@
+{
+  "display_name": "Chronicle VN Reader",
+  "loading_order": 20,
+  "requires": [],
+  "optional": [],
+  "dependencies": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Chronicle VN contributors",
+  "version": "1.0.0",
+  "minimum_client_version": "1.19.1",
+  "auto_update": false
+}
