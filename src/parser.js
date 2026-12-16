@@ -1,33 +1,31 @@
 /**
- * Read-only parser for multi-speaker passages and sprite markers.
- * The original chat message is never changed; all results are presentation data.
+ * Read-only parser for temporary Visual Novel presentation pages.
+ *
+ * It deliberately does not copy Silly Teyvat's message-writing splitter.
+ * Silly Teyvat converts one response into several stored chat entries; Chronicle
+ * keeps the original entry intact and produces ephemeral speaker/page records.
  */
 
-const WRAP = '(?:\\*\\*|__|\\*|_)?';
-
-function escapeRegex(value) {
-    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function normalizeName(value) {
-    return String(value ?? '').trim().toLocaleLowerCase();
-}
+const normalizeName = value => String(value ?? '').trim().toLocaleLowerCase();
+const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function buildSpeakerLabels(speakers) {
     const exact = new Map();
     const ambiguous = new Set();
 
-    for (const speaker of speakers) {
-        const key = normalizeName(speaker.name);
+    for (const speaker of speakers ?? []) {
+        const key = normalizeName(speaker?.name);
         if (!key) continue;
         if (exact.has(key) && exact.get(key).id !== speaker.id) ambiguous.add(key);
         else exact.set(key, speaker);
     }
     for (const key of ambiguous) exact.delete(key);
 
+    // Unique first/last-name tokens are convenient, but ambiguous surnames are
+    // intentionally not guessed (e.g. two members of the same family).
     const fragments = new Map();
-    for (const speaker of speakers) {
-        const words = [...new Set(String(speaker.name ?? '').split(/\s+/).filter(Boolean))];
+    for (const speaker of speakers ?? []) {
+        const words = [...new Set(String(speaker?.name ?? '').split(/\s+/).filter(Boolean))];
         for (const word of words) {
             const key = normalizeName(word);
             if (key.length < 3 || exact.has(key)) continue;
@@ -42,63 +40,127 @@ function buildSpeakerLabels(speakers) {
     return exact;
 }
 
-function makeHeadingRegex(labels) {
-    const names = [...labels.keys()].sort((a, b) => b.length - a.length).map(escapeRegex);
-    if (!names.length) return null;
-    return new RegExp(
-        `(^|\\n)[ \\t]*(${WRAP})[\\[(]?(${names.join('|')})[\\])]?(?:\\2[ \\t]*[:：]|[ \\t]*[:：]\\2?)[ \\t]*`,
-        'giu',
-    );
+function parseExpression(value) {
+    const raw = String(value ?? '').trim().toLowerCase();
+    const match = raw.match(/^([a-z0-9_]+?)(?:-(\d+))?$/);
+    if (!match) return { expressionName: '', variantIndex: null };
+    return {
+        expressionName: match[1],
+        variantIndex: match[2] === undefined ? null : Number.parseInt(match[2], 10),
+    };
 }
 
-function appendPart(parts, speaker, body) {
-    const text = String(body ?? '').trim();
+function headingForLine(line, labels) {
+    // SillyTavern Markdown may render the speaker label with **bold** wrappers.
+    // Strip only the leading wrapper and consume its optional closing wrapper
+    // around the colon, without eating formatting from the dialogue itself.
+    const cleanLine = String(line ?? '').trim().replace(/^(?:\*\*|__|\*|_)\s*/, '');
+    const names = [...labels.keys()].sort((a, b) => b.length - a.length);
+
+    for (const name of names) {
+        const pattern = new RegExp(
+            `^\\s*\\[?${escapeRegex(name)}\\]?(?:\\s*(?:\\(([^)]*)\\)|\\[([^\\]]*)\\]))?\\s*(?:\\*\\*|__|\\*|_)?\\s*[:：]\\s*(?:\\*\\*|__|\\*|_)?\\s*(.*)$`,
+            'i',
+        );
+        const match = cleanLine.match(pattern);
+        if (!match) continue;
+        const expression = parseExpression(match[1] ?? match[2] ?? '');
+        return {
+            speaker: labels.get(name),
+            expressionName: expression.expressionName,
+            variantIndex: expression.variantIndex,
+            remainder: match[3] ?? '',
+        };
+    }
+    return null;
+}
+
+function narratorFor(speakers, fallbackSpeaker) {
+    if (fallbackSpeaker?.kind === 'user') return fallbackSpeaker;
+    return (speakers ?? []).find(speaker => speaker?.kind === 'narrator')
+        ?? (speakers ?? []).find(speaker => normalizeName(speaker?.name) === 'narrator')
+        ?? { id: 'narrator', name: 'Narrator', kind: 'narrator', spriteFolders: ['Narrator'] };
+}
+
+function appendSection(sections, section) {
+    const text = String(section?.text ?? '').trim();
     if (!text) return;
-    const previous = parts.at(-1);
-    if (previous && previous.speaker.id === speaker.id) previous.text += `\n\n${text}`;
-    else parts.push({ speaker, text });
+    const previous = sections.at(-1);
+    const sameExpression = previous?.expressionName === section.expressionName
+        && previous?.variantIndex === section.variantIndex;
+    if (previous && previous.speaker?.id === section.speaker?.id && sameExpression) {
+        previous.text += `\n\n${text}`;
+    } else {
+        sections.push({ ...section, text });
+    }
 }
 
-export function parseSpeakerParts(sourceText, originalSpeaker, speakers) {
+/**
+ * Parse known speaker headings from plain message text.
+ *
+ * Accepted examples:
+ *   Yar: I heard something.
+ *   Yar:\nI heard something.
+ *   Yar (admiration-0): I did not expect that.
+ *   [Yar] [admiration-0]: I did not expect that.
+ *   **Yar:** I heard something.
+ *
+ * Unlabelled assistant text belongs to Narrator. Unlabelled user messages remain
+ * owned by the active persona. Only known cast names / configured guest names are
+ * recognised as headings, so ordinary prose containing a colon is not split.
+ */
+export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers) {
     const source = String(sourceText ?? '');
     if (!source.trim()) return [];
 
     const labels = buildSpeakerLabels(speakers);
-    const pattern = makeHeadingRegex(labels);
-    if (!pattern) return [{ speaker: originalSpeaker, text: source.trim() }];
-
-    const marks = [...source.matchAll(pattern)].map(match => ({
-        index: match.index,
-        end: match.index + match[0].length,
-        speaker: labels.get(normalizeName(match[3])),
-    }));
-
-    if (!marks.length) return [{ speaker: originalSpeaker, text: source.trim() }];
-
-    const parts = [];
-    appendPart(parts, originalSpeaker, source.slice(0, marks[0].index));
-    for (let index = 0; index < marks.length; index++) {
-        const mark = marks[index];
-        appendPart(parts, mark.speaker, source.slice(mark.end, marks[index + 1]?.index ?? source.length));
+    const narrator = narratorFor(speakers, fallbackSpeaker);
+    if (narrator?.name && !labels.has(normalizeName(narrator.name))) {
+        labels.set(normalizeName(narrator.name), narrator);
     }
-    return parts.length ? parts : [{ speaker: originalSpeaker, text: source.trim() }];
+
+    const sections = [];
+    let current = { speaker: narrator, expressionName: '', variantIndex: null, text: '' };
+    const lines = source.split(/\r\n|\r|\n/);
+
+    for (const line of lines) {
+        const heading = headingForLine(line, labels);
+        if (heading) {
+            appendSection(sections, current);
+            current = {
+                speaker: heading.speaker,
+                expressionName: heading.expressionName,
+                variantIndex: heading.variantIndex,
+                text: heading.remainder,
+            };
+        } else {
+            current.text += `${current.text ? '\n' : ''}${line}`;
+        }
+    }
+    appendSection(sections, current);
+
+    // A message can contain only whitespace before/after a recognised heading.
+    // Empty sections are omitted without manufacturing empty pages.
+    return sections;
 }
 
 const TOKEN_TAG_PATTERN = /<img\s*(?:=\s*|\s+src\s*=\s*)["']?([^"'\s>]+)["']?[^>]*>/gi;
 
 /**
- * Recognized markers:
+ * Extract expression markers from a section without touching the source message.
+ *
+ * Supported forms:
  *   <img="{{char}}_admiration">
  *   <img="{{char}}_admiration-0">
- *   <img="{{user}}_sadness">
- *   <img="Yaroslava_neutral">
+ *   <img="{{user}}_joy">
+ *   <img="Yar_admiration-1">
  *
- * The final -N is an optional sprite variant selector, not an expression index.
- * This matches SillyTavern's label.png, label-1.png, label.variant.png model.
+ * A heading expression (Name (admiration-0):) is the fallback; an explicit img
+ * marker in the body takes precedence. The numeric suffix is a sprite variant.
  */
-export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'neutral') {
-    let expressionName = String(defaultExpression || 'neutral').trim().toLowerCase();
-    let variantIndex = null;
+export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'neutral', headingExpression = '', headingVariant = null) {
+    let expressionName = String(headingExpression || defaultExpression || 'neutral').trim().toLowerCase();
+    let variantIndex = Number.isInteger(headingVariant) ? headingVariant : null;
     let markerFound = false;
     const speakerKey = normalizeName(currentSpeaker?.name);
     const isUser = currentSpeaker?.kind === 'user';
@@ -121,19 +183,13 @@ export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'n
             expression = tokenText.slice(speakerKey.length + 1);
             belongsToSpeaker = true;
         }
+
         if (!belongsToSpeaker) return tag;
+        const parsed = parseExpression(expression);
+        if (!parsed.expressionName) return tag;
 
-        let label = String(expression || '').toLowerCase();
-        let nextVariant = null;
-        const variantMatch = label.match(/^(.+)-(\d+)$/);
-        if (variantMatch) {
-            label = variantMatch[1];
-            nextVariant = Number.parseInt(variantMatch[2], 10);
-        }
-        if (!/^[a-z0-9_]+$/.test(label)) return tag;
-
-        expressionName = label;
-        variantIndex = nextVariant;
+        expressionName = parsed.expressionName;
+        variantIndex = parsed.variantIndex;
         markerFound = true;
         return '';
     });
@@ -142,25 +198,35 @@ export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'n
         text: cleanText.trim(),
         expressionName,
         variantIndex,
-        // Compatibility alias for the old numbered emotion marker.
         spriteIndex: variantIndex ?? 0,
         markerFound,
     };
 }
 
-export function buildPresentationParts(message, messageIndex, originalSpeaker, speakers, settings) {
-    const parsed = parseSpeakerParts(message?.mes ?? '', originalSpeaker, speakers);
-    return parsed.map((part, partIndex) => {
-        const marker = extractSpriteMarker(part.text, part.speaker, settings.defaultExpression);
-        return {
+export function buildPresentationParts(message, messageIndex, fallbackSpeaker, speakers, settings = {}) {
+    const parsed = parseSpeakerParts(message?.mes ?? '', fallbackSpeaker, speakers);
+    const parts = [];
+
+    for (const [sectionIndex, section] of parsed.entries()) {
+        const marker = extractSpriteMarker(
+            section.text,
+            section.speaker,
+            settings.defaultExpression,
+            section.expressionName,
+            section.variantIndex,
+        );
+        if (!marker.text) continue;
+        parts.push({
             messageIndex,
-            partIndex,
-            speaker: part.speaker,
+            partIndex: parts.length,
+            sectionIndex,
+            speaker: section.speaker,
             text: marker.text,
             expressionName: marker.expressionName,
             variantIndex: marker.variantIndex,
             spriteIndex: marker.spriteIndex,
             markerFound: marker.markerFound,
-        };
-    });
+        });
+    }
+    return parts;
 }

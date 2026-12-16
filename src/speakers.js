@@ -37,6 +37,8 @@ function getAvatarFallback(context, avatar) {
 
 function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settings, context }) {
     const override = parseFolderOverrides(settings.characterFolderOverrides).get(normalize(name));
+    // SillyTavern's default character expression folder is the character/persona
+    // name itself. Do not silently append `_Sprites`; a custom override is explicit.
     const folders = [override, ...spriteFolders].filter(Boolean);
     return {
         id,
@@ -76,7 +78,7 @@ export function buildSpeakerDirectory(context, message, settings) {
                 name: character.name,
                 kind: 'character',
                 avatar,
-                spriteFolders: [withoutExtension(avatar), character.name],
+                spriteFolders: [character.name, withoutExtension(avatar)],
                 settings,
                 context,
             }));
@@ -97,7 +99,10 @@ export function buildSpeakerDirectory(context, message, settings) {
     }
 
     const personaName = String(context?.name1 || 'User').trim();
-    add(createSpeaker({ id: 'user', name: personaName, kind: 'user', settings, context }));
+    add(createSpeaker({
+        id: 'user', name: personaName, kind: 'user',
+        spriteFolders: [settings.userSpriteFolder || personaName], settings, context,
+    }));
 
     const userMessage = Boolean(message?.is_user);
     const ownerName = userMessage ? (message?.name || personaName) : (message?.name || context?.name2 || 'Character');
@@ -110,7 +115,7 @@ export function buildSpeakerDirectory(context, message, settings) {
             name: ownerName,
             kind: 'character',
             avatar: ownerAvatar,
-            spriteFolders: [withoutExtension(ownerAvatar), ownerName],
+            spriteFolders: [ownerName, withoutExtension(ownerAvatar)],
             settings,
             context,
         }));
@@ -150,7 +155,7 @@ export function buildSpeakerDirectory(context, message, settings) {
         name: ownerName,
         kind: userMessage ? 'user' : 'character',
         avatar: ownerAvatar,
-        spriteFolders: [withoutExtension(ownerAvatar), ownerName],
+        spriteFolders: [ownerName, withoutExtension(ownerAvatar)],
         settings,
         context,
     });
@@ -168,31 +173,48 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
     const activeId = activeSpeaker?.id;
     const activeIsUser = activeSpeaker?.kind === 'user';
 
+    // Ordinary companions obey the cast setting. The user's persona is a separate
+    // opt-in layer and remains pinned beside the scene even when companions are hidden.
     let cast = settings.showCompanions
         ? speakers.filter(speaker => {
-            if (speaker.kind === 'user') return settings.showUserSprites;
+            if (speaker.kind === 'user') return false;
             if (speaker.kind === 'narrator' || speaker.id?.startsWith('extra:') || speaker.id?.startsWith('message-owner:')) {
                 return speaker.id === activeId;
             }
             return settings.showCharacterSprites;
         })
-        : [activeSpeaker].filter(Boolean);
+        : [activeSpeaker].filter(speaker => speaker && speaker.kind !== 'user');
 
-    if (activeIsUser && !settings.showUserSprites) cast = [];
-    if (!cast.some(speaker => speaker.id === activeId) && activeSpeaker) {
-        if (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites) cast.unshift(activeSpeaker);
+    if (settings.autoHideSprites) {
+        cast = cast.filter(speaker => speaker.id === activeId);
     }
 
-    // Keep the active speaker visible even when the cast is capped.
+    if (settings.showUserSprites) {
+        const userSpeaker = speakers.find(speaker => speaker.kind === 'user');
+        if (userSpeaker && !cast.some(speaker => speaker.id === userSpeaker.id)) cast.push(userSpeaker);
+    }
+
+    if (activeSpeaker && !cast.some(speaker => speaker.id === activeId)) {
+        const allowed = activeIsUser ? settings.showUserSprites : settings.showCharacterSprites;
+        if (allowed) cast.unshift(activeSpeaker);
+    }
+
+    // Keep the active speaker and the persona pinned even when the cast is capped.
     const unique = [];
     for (const speaker of cast) {
         if (!speaker || unique.some(item => item.id === speaker.id)) continue;
         unique.push(speaker);
     }
     const limit = Math.max(1, Number(settings.maxCastSprites) || 6);
-    const capped = unique.slice(0, limit);
-    if (activeSpeaker && !capped.some(speaker => speaker.id === activeId)) {
+    let capped = unique.slice(0, limit);
+    if (activeSpeaker && (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites)
+        && !capped.some(speaker => speaker.id === activeId)) {
         capped.splice(Math.max(0, capped.length - 1), 1, activeSpeaker);
+    }
+    const user = unique.find(speaker => speaker.kind === 'user');
+    if (user && settings.showUserSprites && !capped.some(speaker => speaker.id === user.id)) {
+        if (capped.length >= limit) capped[capped.length - 1] = user;
+        else capped.push(user);
     }
     return capped;
 }

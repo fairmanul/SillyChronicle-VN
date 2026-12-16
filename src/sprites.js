@@ -113,7 +113,7 @@ export class SpriteRepository {
         if (!isUser && !settings.showCharacterSprites) return null;
 
         const folders = isUser
-            ? [settings.userSpriteFolder || speaker.name]
+            ? [settings.userSpriteFolder || speaker.spriteFolders?.[0] || speaker.name]
             : (speaker.spriteFolders ?? []);
         const requestedExpression = presentation?.expressionName || settings.defaultExpression || 'neutral';
         const requestedVariant = Number.isInteger(presentation?.variantIndex) ? presentation.variantIndex : null;

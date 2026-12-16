@@ -1,13 +1,41 @@
-/* Chronicle VN Reader: selectors are intentionally scoped to this extension. */
+/*
+ * Chronicle VN Reader
+ * Scoped UI styles only. Dialogue content retains SillyTavern's mes/mes_text
+ * classes so theme and Regex extension selectors can target it normally.
+ */
+
+/* Reader owns the visible canvas while active. Keep #chat in the DOM: other
+   extensions and SillyTavern still use it as the authoritative conversation. */
 body.chronicle-vn-active #chat {
     visibility: hidden !important;
     pointer-events: none !important;
 }
 
-body.chronicle-vn-fullscreen {
-    overflow: hidden !important;
+body.chronicle-vn-active #send_form {
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
 
+body.chronicle-vn-active {
+    overflow: hidden;
+}
+
+/* Browser fullscreen is genuinely immersive; the reader is the fullscreen
+   element, while fallback mode hides the surrounding SillyTavern chrome. */
+body.chronicle-vn-browser-fullscreen {
+    overflow: hidden !important;
+}
+body.chronicle-vn-browser-fullscreen #top-bar,
+body.chronicle-vn-browser-fullscreen #top-settings-holder,
+body.chronicle-vn-browser-fullscreen #left-nav-panel,
+body.chronicle-vn-browser-fullscreen #right-nav-panel,
+body.chronicle-vn-browser-fullscreen #send_form,
+body.chronicle-vn-browser-fullscreen #sheld > #chat {
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* ------------------------------ Settings ------------------------------ */
 #chronicle-vn-settings .cvn-settings-intro,
 #chronicle-vn-settings .cvn-help,
 #chronicle-vn-settings .cvn-settings-note {
@@ -46,17 +74,11 @@ body.chronicle-vn-fullscreen {
     margin: 9px 0;
 }
 
-#chronicle-vn-settings .cvn-control > label {
-    font-weight: 600;
-}
-
+#chronicle-vn-settings .cvn-control > label { font-weight: 600; }
 #chronicle-vn-settings .cvn-control input[type="text"],
 #chronicle-vn-settings .cvn-control input[type="number"],
 #chronicle-vn-settings .cvn-control select,
-#chronicle-vn-settings .cvn-control textarea {
-    width: 100%;
-    min-width: 0;
-}
+#chronicle-vn-settings .cvn-control textarea { width: 100%; min-width: 0; }
 
 #chronicle-vn-settings .cvn-control input[type="color"] {
     width: 58px;
@@ -68,212 +90,152 @@ body.chronicle-vn-fullscreen {
     cursor: pointer;
 }
 
-#chronicle-vn-settings .cvn-control-column {
-    align-items: stretch;
-}
-
-#chronicle-vn-settings .cvn-checkbox {
-    margin: 6px 0;
-}
-
-#chronicle-vn-settings .cvn-range-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 58px;
-    align-items: center;
-    gap: 10px;
-}
-
-#chronicle-vn-settings .cvn-range-line output {
-    color: var(--SmartThemeUnderlineColor, #b58c55);
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-}
-
-#chronicle-vn-settings .cvn-range-control small[data-unit] {
-    display: none;
-}
-
-#chronicle-vn-settings .cvn-help {
-    display: block;
-    opacity: .82;
-}
-
+#chronicle-vn-settings .cvn-control-column { align-items: stretch; }
+#chronicle-vn-settings .cvn-checkbox { display: flex; gap: 8px; align-items: center; margin: 7px 0; }
+#chronicle-vn-settings .cvn-range-line { display: grid; grid-template-columns: minmax(0, 1fr) 58px; align-items: center; gap: 10px; }
+#chronicle-vn-settings .cvn-range-line output { color: var(--SmartThemeUnderlineColor, #b58c55); text-align: right; font-variant-numeric: tabular-nums; }
+#chronicle-vn-settings .cvn-range-control small[data-unit] { display: none; }
+#chronicle-vn-settings .cvn-help { display: block; opacity: .82; }
 #chronicle-vn-settings .cvn-settings-note {
     border-left: 3px solid var(--SmartThemeUnderlineColor, #9b7546);
     padding: 9px 12px;
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #222) 60%, transparent);
     overflow-wrap: anywhere;
 }
+#chronicle-vn-settings pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* ----------------------------- Reader shell --------------------------- */
 #chronicle-vn-overlay {
     --cvn-accent: var(--SmartThemeUnderlineColor, #b58c55);
     --cvn-body: var(--SmartThemeBodyColor, #e8e0d1);
     --cvn-muted: var(--SmartThemeEmColor, #aaa08f);
-    --cvn-panel: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1b1b18) 93%, transparent);
+    --cvn-panel: color-mix(in srgb, var(--SmartThemeBlurTintColor, #1b1b18) 94%, transparent);
     --cvn-border: var(--SmartThemeBorderColor, rgba(164, 139, 99, .75));
-    --cvn-shadow-color: rgba(0, 0, 0, var(--cvn-shadow-alpha, .55));
-    --cvn-shadow: var(--cvn-shadow-x, 0px) var(--cvn-shadow-y, 10px) var(--cvn-shadow-blur, 18px) var(--cvn-shadow-color);
+    --cvn-name-color: #c49b60;
+    --cvn-text-color: #e8e0d1;
+    --cvn-transition-speed: 220ms;
+    --cvn-focus-transition: 320ms;
+    --cvn-active-scale: 1.03;
+    --cvn-entry-speed: 260ms;
+    --cvn-dialogue-font-scale: 100%;
+    --cvn-dialogue-line-height: 1.65;
+    --cvn-shadow-x: 0px;
+    --cvn-shadow-y: 10px;
+    --cvn-shadow-blur: 18px;
+    --cvn-shadow-alpha: .55;
+    --cvn-sprite-scale: 1;
+    --cvn-inactive-brightness: 48%;
+    --cvn-world-filter: none;
+    --cvn-character-filter: none;
+    --cvn-character-tint-color: #c9a66b;
+    --cvn-character-tint-alpha: 0;
 
     position: fixed;
-    z-index: 500;
+    z-index: 999;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100dvh;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: 42px minmax(0, 1fr) 42px auto;
     overflow: hidden;
     box-sizing: border-box;
     color: var(--cvn-body);
-    background: transparent;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #171815) 16%, transparent);
     isolation: isolate;
-    font-family: var(--chatFont, Georgia, serif);
+    font-family: var(--uiFont, system-ui, sans-serif);
+    border: 1px solid var(--cvn-border);
+    box-shadow: 0 12px 44px rgba(0, 0, 0, .25);
 }
 
-#chronicle-vn-overlay[data-layout="fullscreen"] {
-    z-index: 100000;
+#chronicle-vn-overlay * { box-sizing: border-box; }
+#chronicle-vn-overlay:fullscreen {
+    position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
+    height: 100vh !important;
     height: 100dvh !important;
+    border: 0;
+    border-radius: 0;
+    background: #11130f;
+    box-shadow: none;
 }
-
-#chronicle-vn-overlay[data-skin="mists"] {
-    --cvn-panel: color-mix(in srgb, var(--SmartThemeBlurTintColor, #181a18) 94%, transparent);
-    --cvn-border: color-mix(in srgb, var(--SmartThemeBorderColor, #7a6e54) 90%, transparent);
-}
-
-#chronicle-vn-overlay[data-skin="inherit"] {
-    --cvn-panel: var(--SmartThemeBlurTintColor, rgba(20, 20, 20, .92));
-}
-
-#chronicle-vn-overlay * {
-    box-sizing: border-box;
-}
+#chronicle-vn-overlay[data-skin="inherit"] { --cvn-panel: var(--SmartThemeBlurTintColor, rgba(20, 20, 20, .94)); }
+#chronicle-vn-overlay[data-skin="mists"] { --cvn-panel: color-mix(in srgb, var(--SmartThemeBlurTintColor, #181a18) 95%, transparent); }
 
 #chronicle-vn-overlay button {
+    min-width: 0;
     border: 1px solid var(--cvn-border);
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #252521) 88%, transparent);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #252521) 92%, transparent);
     color: var(--cvn-body);
     cursor: pointer;
     font-family: var(--uiFont, system-ui, sans-serif);
     transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
+#chronicle-vn-overlay button:hover:not(:disabled) { border-color: var(--cvn-accent); background: color-mix(in srgb, var(--cvn-accent) 15%, var(--cvn-panel)); }
+#chronicle-vn-overlay button:active:not(:disabled) { transform: translateY(1px); }
+#chronicle-vn-overlay button:disabled { opacity: .3; cursor: not-allowed; }
 
-#chronicle-vn-overlay button:hover:not(:disabled) {
-    border-color: var(--cvn-accent);
-    background: color-mix(in srgb, var(--cvn-accent) 17%, var(--cvn-panel));
-}
-
-#chronicle-vn-overlay button:active:not(:disabled) {
-    transform: translateY(1px);
-}
-
-#chronicle-vn-overlay button:disabled {
-    opacity: .35;
-    cursor: not-allowed;
-}
-
+/* Header/footer are intentionally compact: the content gets the space, not UI chrome. */
 #chronicle-vn-overlay .cvn-header {
-    min-height: 44px;
+    min-width: 0;
+    min-height: 0;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto 38px;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
     align-items: center;
-    gap: 12px;
-    padding: 5px 12px;
-    border: 1px solid var(--cvn-border);
-    border-bottom: 0;
+    gap: 10px;
+    padding: 3px 10px;
+    border-bottom: 1px solid var(--cvn-border);
     background: var(--cvn-panel);
-    box-shadow: 0 2px 10px var(--cvn-shadow-color);
-    font-family: var(--uiFont, system-ui, sans-serif);
 }
-
 #chronicle-vn-overlay .cvn-title {
     min-width: 0;
+    overflow: hidden;
     color: var(--cvn-accent);
     font-family: var(--headingFont, Georgia, serif);
-    font-size: clamp(1rem, 1.3vw, 1.24rem);
+    font-size: 1rem;
     font-weight: 700;
     letter-spacing: .12em;
-    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
-#chronicle-vn-overlay .cvn-header-status {
-    color: var(--cvn-muted);
-    font-size: .64rem;
-    font-weight: 700;
-    letter-spacing: .15em;
-    white-space: nowrap;
-}
-
-#chronicle-vn-overlay .cvn-header-counters {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-
+#chronicle-vn-overlay .cvn-header-status { color: var(--cvn-muted); font-size: .62rem; letter-spacing: .12em; white-space: nowrap; }
+#chronicle-vn-overlay .cvn-header-counters { display: flex; gap: 6px; align-items: center; }
 #chronicle-vn-overlay .cvn-counter {
-    padding: 4px 8px;
+    padding: 3px 7px;
     border: 1px solid var(--cvn-border);
     color: var(--cvn-muted);
-    font-size: .65rem;
+    font-size: .63rem;
     font-weight: 700;
-    letter-spacing: .075em;
+    letter-spacing: .06em;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
+#chronicle-vn-overlay .cvn-part-counter { color: var(--cvn-accent); }
+#chronicle-vn-overlay .cvn-fullscreen,
+#chronicle-vn-overlay .cvn-close { width: 32px; height: 30px; font-size: 1.15rem; line-height: 1; }
 
-#chronicle-vn-overlay .cvn-part-counter {
-    color: var(--cvn-accent);
-}
-
-#chronicle-vn-overlay .cvn-close {
-    width: 32px;
-    height: 31px;
-    font-size: 1.3rem;
-    line-height: 1;
-}
-
-#chronicle-vn-overlay .cvn-main {
-    position: relative;
-    min-height: 0;
-    overflow: hidden;
-    border-left: 1px solid var(--cvn-border);
-    border-right: 1px solid var(--cvn-border);
-    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #111) 7%, transparent);
-}
-
+/* ---------------------------- Shared content -------------------------- */
+#chronicle-vn-overlay .cvn-main { min-width: 0; min-height: 0; position: relative; overflow: hidden; }
 #chronicle-vn-overlay .cvn-stage {
-    position: absolute;
-    inset: 0;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
     overflow: hidden;
     background: transparent;
 }
-
 #chronicle-vn-overlay .cvn-scene-backdrop {
     position: absolute;
-    inset: -2px;
     z-index: 0;
-    background:
-        linear-gradient(180deg, rgba(8, 10, 9, .06) 0%, rgba(8, 10, 9, .12) 55%, rgba(8, 10, 9, .52) 100%),
-        radial-gradient(ellipse at 50% 38%, rgba(0, 0, 0, .02), rgba(0, 0, 0, .35));
-    backdrop-filter:
-        blur(var(--cvn-world-blur, 0px))
-        brightness(var(--cvn-world-brightness, 1))
-        contrast(var(--cvn-world-contrast, 100%))
-        saturate(var(--cvn-world-saturation, 100%))
-        sepia(var(--cvn-world-sepia, 0%))
-        hue-rotate(var(--cvn-world-hue, 0deg));
-    -webkit-backdrop-filter:
-        blur(var(--cvn-world-blur, 0px))
-        brightness(var(--cvn-world-brightness, 1))
-        contrast(var(--cvn-world-contrast, 100%))
-        saturate(var(--cvn-world-saturation, 100%))
-        sepia(var(--cvn-world-sepia, 0%))
-        hue-rotate(var(--cvn-world-hue, 0deg));
+    inset: 0;
     pointer-events: none;
+    background: linear-gradient(180deg, rgba(7, 9, 8, .08), rgba(7, 9, 8, .18) 55%, rgba(7, 9, 8, .48));
+    backdrop-filter: var(--cvn-world-filter);
+    -webkit-backdrop-filter: var(--cvn-world-filter);
 }
-
 #chronicle-vn-overlay .cvn-scene-backdrop::after {
     content: '';
     position: absolute;
@@ -281,443 +243,478 @@ body.chronicle-vn-fullscreen {
     background: var(--cvn-world-tint-color, #68745f);
     opacity: var(--cvn-world-tint-alpha, 0);
     mix-blend-mode: color;
-    pointer-events: none;
 }
 
 #chronicle-vn-overlay .cvn-cast-layer {
     position: absolute;
-    z-index: 1;
-    inset: 0 1.5% 0;
+    z-index: 2;
+    inset: 0;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    gap: clamp(4px, 1.8vw, 28px);
+    gap: clamp(8px, 1.4vw, 22px);
     overflow: hidden;
-    padding: 10px 1.5% 0;
+    padding: 10px 14px 0;
     pointer-events: none;
 }
-
-#chronicle-vn-overlay .cvn-cast-layer.is-empty {
-    display: none;
-}
-
+#chronicle-vn-overlay .cvn-cast-layer.is-empty { display: none; }
 #chronicle-vn-overlay .cvn-actor {
     position: relative;
-    flex: 1 1 0;
     min-width: 0;
-    max-width: 34%;
+    max-width: 36%;
     height: 100%;
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
     margin: 0;
-    transition: opacity var(--cvn-transition-speed, 220ms) ease, transform var(--cvn-transition-speed, 220ms) ease;
+    opacity: 1;
+    transition: opacity var(--cvn-focus-transition) ease, transform var(--cvn-transition-speed) ease;
 }
-
 #chronicle-vn-overlay .cvn-actor-media {
     position: relative;
     width: 100%;
-    height: calc(100% - 26px);
+    height: calc(100% - 23px);
+    min-height: 0;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    min-height: 0;
 }
-
 #chronicle-vn-overlay .cvn-actor-image {
     display: block;
-    max-width: 100%;
-    max-height: 100%;
     width: auto;
     height: auto;
+    max-width: 100%;
+    max-height: 100%;
     object-fit: contain;
     object-position: center bottom;
-    transform: scale(var(--cvn-sprite-scale, 1));
+    transform: scale(var(--cvn-sprite-scale));
     transform-origin: center bottom;
-    filter:
-        brightness(var(--cvn-character-brightness, 1))
-        saturate(var(--cvn-character-saturation, 100%))
-        sepia(var(--cvn-character-sepia, 0%))
-        hue-rotate(var(--cvn-character-hue, 0deg))
-        contrast(var(--cvn-character-contrast, 100%))
-        drop-shadow(var(--cvn-shadow-x, 0px) var(--cvn-shadow-y, 10px) var(--cvn-shadow-blur, 18px) rgba(0, 0, 0, var(--cvn-shadow-alpha, .55)));
+    filter: var(--cvn-character-filter);
     user-select: none;
     -webkit-user-drag: none;
-    transition: filter var(--cvn-transition-speed, 220ms) ease, transform var(--cvn-transition-speed, 220ms) ease;
+    transition: filter var(--cvn-transition-speed) ease, transform var(--cvn-transition-speed) ease;
 }
-
+#chronicle-vn-overlay[data-shadow="on"] .cvn-actor-image {
+    filter: var(--cvn-character-filter) drop-shadow(var(--cvn-shadow-x) var(--cvn-shadow-y) var(--cvn-shadow-blur) rgba(0, 0, 0, var(--cvn-shadow-alpha)));
+}
+#chronicle-vn-overlay .cvn-actor-tint {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    pointer-events: none;
+    background: var(--cvn-character-tint-color);
+    opacity: var(--cvn-character-tint-alpha);
+    mix-blend-mode: color;
+    mask-repeat: no-repeat;
+    mask-position: center bottom;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-position: center bottom;
+    -webkit-mask-size: contain;
+}
 #chronicle-vn-overlay .cvn-actor-placeholder {
-    width: min(74%, 250px);
-    min-width: 82px;
+    width: min(74%, 210px);
+    min-width: 72px;
     aspect-ratio: .72;
     display: grid;
     place-items: center;
-    border: 1px solid color-mix(in srgb, var(--cvn-accent) 60%, transparent);
-    background:
-        linear-gradient(145deg, color-mix(in srgb, var(--cvn-accent) 23%, transparent), transparent 60%),
-        color-mix(in srgb, var(--cvn-panel) 84%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cvn-accent) 55%, transparent);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--cvn-accent) 22%, transparent), transparent 60%), var(--cvn-panel);
     color: var(--cvn-accent);
     font-family: var(--headingFont, Georgia, serif);
-    font-size: clamp(2rem, 5vw, 4rem);
-    box-shadow: var(--cvn-shadow);
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, .25);
 }
-
 #chronicle-vn-overlay .cvn-actor-label {
     position: relative;
     z-index: 2;
     max-width: 100%;
     margin-top: 3px;
-    padding: 3px 9px;
+    padding: 2px 8px;
     overflow: hidden;
     border: 1px solid var(--cvn-border);
     background: var(--cvn-panel);
     color: var(--cvn-muted);
     font-family: var(--headingFont, Georgia, serif);
-    font-size: clamp(.72rem, 1vw, .92rem);
+    font-size: .78rem;
     font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
-#chronicle-vn-overlay .cvn-actor.is-speaking {
-    z-index: 3;
-    opacity: 1;
-    transform: translateY(-3px) scale(1.035);
-}
-
-#chronicle-vn-overlay .cvn-actor.is-speaking .cvn-actor-label {
-    color: var(--cvn-accent);
-    border-color: var(--cvn-accent);
-}
-
-#chronicle-vn-overlay[data-focus="on"] .cvn-actor.is-companion {
-    opacity: var(--cvn-inactive-brightness, .48);
-}
-
+#chronicle-vn-overlay .cvn-actor.is-speaking { z-index: 3; opacity: 1; transform: translateY(-2px) scale(var(--cvn-active-scale, 1.03)); }
+#chronicle-vn-overlay .cvn-actor.is-speaking .cvn-actor-label { color: var(--cvn-accent); border-color: var(--cvn-accent); }
+#chronicle-vn-overlay[data-focus="on"] .cvn-actor.is-companion { opacity: var(--cvn-inactive-brightness); }
+#chronicle-vn-overlay .cvn-actor.is-placeholder-only .cvn-actor-tint { display: none; }
 #chronicle-vn-overlay .cvn-actor.is-card-portrait .cvn-actor-image {
-    max-width: min(100%, 260px);
-    max-height: 56%;
+    max-width: min(100%, 190px);
+    max-height: 58%;
     aspect-ratio: 1;
     object-fit: cover;
     object-position: center 20%;
     border: 2px solid var(--cvn-border);
-    border-radius: 2px;
-    box-shadow: var(--cvn-shadow);
+    border-radius: 3px;
 }
+#chronicle-vn-overlay .cvn-actor.is-user-sprite { z-index: 4; }
+#chronicle-vn-overlay .cvn-actor.is-user-sprite .cvn-actor-label { border-style: dashed; color: var(--SmartThemeQuoteColor, var(--cvn-accent)); }
 
-#chronicle-vn-overlay .cvn-actor.is-card-portrait .cvn-actor-placeholder {
-    aspect-ratio: 1;
+/* Prome-inspired sprite motion. Shake animates the image; jump animates its
+   figure wrapper, so both effects can be active simultaneously. */
+@keyframes cvn-enter { from { filter: blur(4px); } to { filter: blur(0); } }
+@keyframes cvn-shake {
+    0%, 100% { transform: translateX(0) scale(var(--cvn-sprite-scale)); }
+    20% { transform: translateX(calc(var(--cvn-shake-strength) * -1)) scale(var(--cvn-sprite-scale)); }
+    40% { transform: translateX(var(--cvn-shake-strength)) scale(var(--cvn-sprite-scale)); }
+    60% { transform: translateX(calc(var(--cvn-shake-strength) * -.55)) scale(var(--cvn-sprite-scale)); }
+    80% { transform: translateX(calc(var(--cvn-shake-strength) * .55)) scale(var(--cvn-sprite-scale)); }
 }
-
-#chronicle-vn-overlay .cvn-letterbox {
-    position: absolute;
-    z-index: 4;
-    left: 0;
-    right: 0;
-    height: var(--cvn-letterbox-size, 5vh);
-    display: none;
-    background: #080907;
-    pointer-events: none;
+@keyframes cvn-jump {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(calc(var(--cvn-jump-height) * -1)); }
+    70% { transform: translateY(0); }
 }
-
-#chronicle-vn-overlay.has-letterbox .cvn-letterbox {
-    display: block;
+@keyframes cvn-breathe {
+    0%, 100% { transform: scale(var(--cvn-sprite-scale)); }
+    50% { transform: scale(calc(var(--cvn-sprite-scale) * 1.018)); }
 }
+#chronicle-vn-overlay .cvn-actor.has-enter.is-speaking { animation: cvn-enter var(--cvn-entry-speed, 260ms) ease-out both; }
+#chronicle-vn-overlay .cvn-actor.has-shake.is-speaking .cvn-actor-image { animation: cvn-shake var(--cvn-shake-speed, 650ms) ease-in-out infinite; }
+#chronicle-vn-overlay .cvn-actor.has-jump.is-speaking { animation: cvn-jump var(--cvn-jump-speed, 700ms) ease-in-out infinite; }
+#chronicle-vn-overlay .cvn-actor.has-breathing:not(.is-speaking) .cvn-actor-image { animation: cvn-breathe 3.6s ease-in-out infinite; }
 
-#chronicle-vn-overlay .cvn-letterbox-top {
-    top: 0;
-}
-
-#chronicle-vn-overlay .cvn-letterbox-bottom {
-    bottom: 0;
-}
-
+/* ------------------------------ Dialogue ------------------------------- */
 #chronicle-vn-overlay .cvn-dialogue {
-    position: absolute;
+    position: relative;
     z-index: 5;
-    left: 5%;
-    right: 5%;
-    bottom: 2.5%;
-    max-height: 42%;
-    min-height: 112px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
     border: 1px solid var(--cvn-border);
     background: var(--cvn-panel);
-    box-shadow: 0 -5px 20px var(--cvn-shadow-color);
-    padding: 0 20px 14px;
-    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
 }
-
+#chronicle-vn-overlay .cvn-dialogue-block { min-width: 0; min-height: 0; }
 #chronicle-vn-overlay .cvn-dialogue-topline {
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin: -1px 0 9px;
+    border-bottom: 1px solid var(--cvn-border);
+    padding: 9px 14px;
 }
-
 #chronicle-vn-overlay .cvn-speaker-name {
-    max-width: 75%;
-    padding: 6px 14px 7px;
-    border: 1px solid var(--cvn-border);
-    border-top: 0;
+    min-width: 0;
+    max-width: 78%;
+    padding: 0 0 0 10px;
     border-left: 3px solid var(--cvn-accent);
-    background: var(--cvn-panel);
-    color: var(--cvn-accent);
+    color: var(--cvn-name-color);
     font-family: var(--headingFont, Georgia, serif);
-    font-size: clamp(1.02rem, 1.45vw, 1.3rem);
+    font-size: clamp(1rem, 1.3vw, 1.25rem);
     font-weight: 700;
-    line-height: 1.1;
+    line-height: 1.2;
     overflow-wrap: anywhere;
 }
-
-#chronicle-vn-overlay[data-speaker-kind="user"] .cvn-speaker-name {
-    border-left-color: var(--SmartThemeQuoteColor, var(--cvn-accent));
-}
-
-#chronicle-vn-overlay .cvn-part-label {
-    color: var(--cvn-muted);
-    font-family: var(--uiFont, system-ui, sans-serif);
-    font-size: .62rem;
-    font-weight: 700;
-    letter-spacing: .13em;
-}
-
+#chronicle-vn-overlay .cvn-part-label { flex: 0 0 auto; color: var(--cvn-muted); font-size: .62rem; font-weight: 700; letter-spacing: .12em; }
 #chronicle-vn-overlay .cvn-dialogue-text {
-    min-height: 0;
+    min-width: 0;
+    max-height: 100%;
     overflow: auto;
-    padding: 1px 3px 4px;
-    color: var(--cvn-body);
-    font-family: var(--chatFont, Georgia, serif);
-    font-size: clamp(.95rem, 1.35vw, 1.18rem);
-    line-height: 1.65;
+    padding: 16px 20px 20px;
+    /* When ST formatting is on, let the real .mes_text stylesheet and user
+       Regex CSS own typography. The fallback look applies only without it. */
+    line-height: inherit;
     overflow-wrap: anywhere;
     scrollbar-width: thin;
     scrollbar-color: var(--cvn-accent) transparent;
 }
-
+#chronicle-vn-overlay .cvn-dialogue-text:not(.mes_text) {
+    color: var(--cvn-text-color);
+    font-family: var(--chatFont, Georgia, serif);
+    font-size: calc(clamp(.98rem, 1.25vw, 1.2rem) * var(--cvn-dialogue-font-scale) / 100);
+    line-height: var(--cvn-dialogue-line-height);
+}
 #chronicle-vn-overlay .cvn-dialogue-text > :first-child { margin-top: 0; }
 #chronicle-vn-overlay .cvn-dialogue-text > :last-child { margin-bottom: 0; }
-#chronicle-vn-overlay .cvn-dialogue-text p { margin: 0 0 .65em; }
-
-#chronicle-vn-overlay .cvn-dialogue-text blockquote {
-    border-left: 3px solid var(--cvn-accent);
-    margin: .6em 0;
-    padding: .3em .8em;
-    background: color-mix(in srgb, var(--cvn-accent) 8%, transparent);
-}
-
+#chronicle-vn-overlay .cvn-dialogue-text p { margin-top: 0; margin-bottom: .8em; }
+#chronicle-vn-overlay .cvn-dialogue-text blockquote { margin: .7em 0; padding: .3em .9em; border-left: 3px solid var(--cvn-accent); background: color-mix(in srgb, var(--cvn-accent) 8%, transparent); }
 #chronicle-vn-overlay .cvn-dialogue-text img { max-width: 100%; }
-#chronicle-vn-overlay .cvn-plain-fallback { white-space: pre-wrap; }
+#chronicle-vn-overlay .cvn-dialogue-text table { max-width: 100%; }
+#chronicle-vn-overlay .cvn-dialogue-text pre { max-width: 100%; overflow: auto; }
+#chronicle-vn-overlay .cvn-dialogue-text .cvn-plain-fallback { white-space: pre-wrap; }
+#chronicle-vn-overlay[data-apply-name-color="on"] .cvn-speaker-name .name_text { color: var(--cvn-name-color); }
+#chronicle-vn-overlay[data-apply-text-color="on"] .cvn-dialogue-text { color: var(--cvn-text-color); }
 
-/* Cast & Dialogue: dedicated portrait/sprite rail beside the text panel. */
-#chronicle-vn-overlay[data-layout="cards"] .cvn-main {
+/* ------------------------------ Layouts -------------------------------- */
+/* Conversation: calm, practical two-column reader. No giant sprites competing
+   with the text; the cast rail behaves like a proper character sidebar. */
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-main {
     display: grid;
-    grid-template-columns: minmax(190px, 34%) minmax(0, 1fr);
+    grid-template-columns: minmax(190px, 27%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #111) 10%, transparent);
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-stage {
+    grid-column: 1;
+    grid-row: 1;
+    border-right: 1px solid var(--cvn-border);
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #111) 18%, transparent);
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer {
+    position: relative;
+    inset: auto;
+    height: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+    overflow: auto;
+    padding: 10px;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    min-height: 88px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    border: 1px solid color-mix(in srgb, var(--cvn-border) 85%, transparent);
+    background: color-mix(in srgb, var(--cvn-panel) 90%, transparent);
+    padding: 6px;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 64px; height: 76px; flex: 0 0 64px; align-items: center; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-image { max-width: 100%; max-height: 100%; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 58px; min-width: 0; aspect-ratio: 1; font-size: 1.45rem; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { min-width: 0; flex: 1; margin: 0; border: 0; background: transparent; font-size: .9rem; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue {
+    grid-column: 2;
+    grid-row: 1;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--cvn-panel);
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue-text { padding: clamp(18px, 3vw, 42px); }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-speaker-name { font-size: 1.15rem; }
+
+/* Chat: speaker art sits beside a familiar dialogue panel. It is deliberately
+   compact and aligned like a transcript rather than a stage scene. */
+#chronicle-vn-overlay[data-layout="chat"] .cvn-main {
+    display: grid;
+    grid-template-columns: minmax(110px, 18%) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 0;
 }
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-stage {
-    position: relative;
+#chronicle-vn-overlay[data-layout="chat"] .cvn-stage {
     grid-column: 1;
     grid-row: 1;
     border-right: 1px solid var(--cvn-border);
 }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-cast-layer { padding: 8px 5px 0; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor { max-width: 100%; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label { font-size: .68rem; padding: 2px 4px; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue { grid-column: 2; grid-row: 1; border: 0; box-shadow: none; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue-text { padding: clamp(16px, 2.6vw, 34px); }
 
-#chronicle-vn-overlay[data-layout="cards"] .cvn-cast-layer {
+/* VN stage: theatrical image composition and bottom dialogue window. */
+#chronicle-vn-overlay[data-layout="stage"] .cvn-main { display: block; background: transparent; }
+#chronicle-vn-overlay[data-layout="stage"] .cvn-stage { position: absolute; inset: 0; }
+#chronicle-vn-overlay[data-layout="stage"] .cvn-cast-layer { align-items: flex-end; padding: 10px 5% 0; }
+#chronicle-vn-overlay[data-layout="stage"] .cvn-actor { max-width: 34%; }
+#chronicle-vn-overlay[data-layout="stage"] .cvn-actor.is-user-sprite {
+    position: absolute;
+    right: 2%;
+    bottom: 0;
+    width: min(17%, 230px);
+    height: 66%;
+    max-width: 17%;
+    flex: 0 0 auto;
+}
+#chronicle-vn-overlay[data-layout="stage"] .cvn-dialogue {
+    position: absolute;
+    left: 5%;
+    right: 5%;
+    bottom: 3%;
+    max-height: 43%;
+    min-height: 120px;
+    background: color-mix(in srgb, var(--cvn-panel) 96%, transparent);
+    backdrop-filter: blur(10px);
+}
+#chronicle-vn-overlay[data-layout="stage"] .cvn-dialogue-text { padding: 12px 20px 18px; }
+
+/* Cinematic bars. Vertical bars are available for portrait compositions too. */
+#chronicle-vn-overlay .cvn-letterbox {
+    position: absolute;
+    z-index: 6;
+    display: none;
+    background: var(--cvn-letterbox-color, #080907);
+    pointer-events: none;
+}
+#chronicle-vn-overlay.has-letterbox .cvn-letterbox { display: block; }
+#chronicle-vn-overlay[data-letterbox="horizontal"] .cvn-letterbox { left: 0; right: 0; height: var(--cvn-letterbox-size, 5vh); }
+#chronicle-vn-overlay[data-letterbox="horizontal"] .cvn-letterbox-top { top: 0; }
+#chronicle-vn-overlay[data-letterbox="horizontal"] .cvn-letterbox-bottom { bottom: 0; }
+#chronicle-vn-overlay[data-letterbox="vertical"] .cvn-letterbox { top: 0; bottom: 0; width: var(--cvn-letterbox-size, 5vw); height: auto; }
+#chronicle-vn-overlay[data-letterbox="vertical"] .cvn-letterbox-top { left: 0; right: auto; }
+#chronicle-vn-overlay[data-letterbox="vertical"] .cvn-letterbox-bottom { right: 0; left: auto; }
+
+/* ------------------------- Navigation and input ----------------------- */
+#chronicle-vn-overlay .cvn-footer {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 38px 38px minmax(0, 1fr) 38px 38px;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-top: 1px solid var(--cvn-border);
+    background: var(--cvn-panel);
+}
+#chronicle-vn-overlay .cvn-nav { height: 30px; font-size: 1.25rem; line-height: 1; }
+#chronicle-vn-overlay .cvn-position-label { color: var(--cvn-muted); text-align: center; font-size: .64rem; font-weight: 700; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+
+#chronicle-vn-overlay .cvn-composer {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--cvn-border);
+    background: var(--cvn-panel);
+}
+#chronicle-vn-overlay .cvn-input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 130px;
+    resize: vertical;
+    padding: 9px 12px;
+    border: 1px solid var(--cvn-border);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #111) 72%, transparent);
+    color: var(--cvn-body);
+    font: 1rem/1.45 var(--uiFont, system-ui, sans-serif);
+}
+#chronicle-vn-overlay .cvn-input:focus { outline: 1px solid var(--cvn-accent); outline-offset: 1px; }
+#chronicle-vn-overlay .cvn-composer-actions { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; gap: 5px; }
+#chronicle-vn-overlay .cvn-command-hint { color: var(--cvn-muted); font-size: .58rem; white-space: nowrap; }
+#chronicle-vn-overlay .cvn-send { min-width: 76px; min-height: 32px; padding: 5px 14px; color: var(--cvn-accent); font-weight: 700; }
+
+/* True fullscreen is a stage-first mode regardless of the selected embedded
+   layout. No left sidebar, transcript frame, navigation strip or top header. */
+#chronicle-vn-overlay.is-immersive {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    grid-template-rows: minmax(0, 1fr) auto !important;
+    border: 0;
+    border-radius: 0;
+    background: #11130f;
+}
+#chronicle-vn-overlay.is-immersive .cvn-header,
+#chronicle-vn-overlay.is-immersive .cvn-footer { display: none !important; }
+#chronicle-vn-overlay.is-immersive .cvn-main { position: relative; display: block !important; min-height: 0; }
+#chronicle-vn-overlay.is-immersive .cvn-stage { position: absolute; inset: 0; border: 0 !important; }
+#chronicle-vn-overlay.is-immersive .cvn-cast-layer {
     position: absolute;
     inset: 0;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
-    gap: 8px;
-    overflow: auto;
-    padding: 12px;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-actor {
-    flex: 1 1 0;
+    display: flex;
     flex-direction: row;
-    justify-content: flex-start;
-    gap: 10px;
-    width: 100%;
-    max-width: none;
-    min-height: 70px;
-    height: auto;
+    align-items: flex-end;
+    justify-content: center;
+    gap: clamp(8px, 2vw, 34px);
+    padding: 1.5vh 4vw 0;
+    overflow: hidden;
+}
+#chronicle-vn-overlay.is-immersive .cvn-actor { height: 100%; max-width: 34%; flex: 1 1 0; }
+#chronicle-vn-overlay.is-immersive .cvn-actor.is-user-sprite {
+    position: absolute;
+    right: 2.5%;
+    bottom: 0;
+    width: min(16%, 260px);
+    height: 60%;
+    max-width: 16%;
+    flex: 0 0 auto;
+}
+#chronicle-vn-overlay.is-immersive .cvn-actor-media { height: calc(100% - 24px); }
+#chronicle-vn-overlay.is-immersive .cvn-actor-label { font-size: .78rem; }
+#chronicle-vn-overlay.is-immersive .cvn-dialogue {
+    position: absolute;
+    left: clamp(18px, 5vw, 88px);
+    right: clamp(18px, 5vw, 88px);
+    bottom: clamp(18px, 4vh, 56px);
+    max-height: min(36vh, 360px);
+    min-height: 110px;
     border: 1px solid var(--cvn-border);
-    background: color-mix(in srgb, var(--cvn-panel) 88%, transparent);
-    padding: 6px;
+    background: color-mix(in srgb, var(--cvn-panel) 96%, transparent);
+    backdrop-filter: blur(12px);
+}
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-topline { padding: 8px 16px; }
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-text { padding: 10px 20px 18px; }
+#chronicle-vn-overlay.is-immersive .cvn-composer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 6px max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: rgba(12, 14, 12, .72);
+}
+#chronicle-vn-overlay.is-immersive .cvn-input { min-height: 38px; max-height: 80px; resize: none; }
+#chronicle-vn-overlay.is-immersive .cvn-command-hint { display: none; }
+#chronicle-vn-overlay.is-immersive .cvn-composer-actions { justify-content: center; }
+#chronicle-vn-overlay.is-immersive .cvn-send { min-height: 38px; }
+#chronicle-vn-overlay.is-immersive .cvn-close,
+#chronicle-vn-overlay.is-immersive .cvn-fullscreen { display: none; }
+
+/* If the browser fullscreen API is unavailable, keep the reader immersive and
+   hide the application chrome via the body fallback class. */
+#chronicle-vn-overlay.cvn-fallback-fullscreen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    z-index: 100000 !important;
 }
 
-#chronicle-vn-overlay[data-layout="cards"] .cvn-actor-media {
-    width: 76px;
-    height: 82px;
-    flex: 0 0 76px;
-    align-items: center;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-actor-image {
-    max-width: 100%;
-    max-height: 100%;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-actor-placeholder {
-    width: 64px;
-    min-width: 0;
-    aspect-ratio: 1;
-    font-size: 1.45rem;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-actor-label {
-    min-width: 0;
-    flex: 1;
-    margin: 0;
-    padding: 4px 2px;
-    border: 0;
-    background: transparent;
-    font-size: .95rem;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-dialogue {
-    position: relative;
-    inset: auto;
-    grid-column: 2;
-    grid-row: 1;
-    max-height: none;
-    min-height: 0;
-    border: 0;
-    border-left: 1px solid var(--cvn-border);
-    box-shadow: none;
-    padding: 24px clamp(18px, 3vw, 42px);
-    background: var(--cvn-panel);
-    backdrop-filter: none;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-dialogue-topline {
-    margin: 0 0 18px;
-    border-bottom: 1px solid var(--cvn-border);
-    padding-bottom: 10px;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-speaker-name {
-    border: 0;
-    border-left: 3px solid var(--cvn-accent);
-    background: transparent;
-    padding: 3px 10px;
-}
-
-#chronicle-vn-overlay[data-layout="cards"] .cvn-dialogue-text {
-    font-size: clamp(1rem, 1.4vw, 1.24rem);
-}
-
-/* Chat-like: an expression/speaker strip above a familiar reading panel. */
-#chronicle-vn-overlay[data-layout="chat"] .cvn-main {
-    display: grid;
-    grid-template-rows: minmax(120px, 34%) minmax(0, 1fr);
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-stage {
-    position: relative;
-    grid-row: 1;
-    border-bottom: 1px solid var(--cvn-border);
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-cast-layer {
-    inset: 0;
-    padding: 6px 6% 0;
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-actor {
-    max-width: 22%;
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-media {
-    height: calc(100% - 22px);
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label {
-    font-size: .7rem;
-    padding: 2px 6px;
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue {
-    position: relative;
-    inset: auto;
-    grid-row: 2;
-    max-height: none;
-    min-height: 0;
-    border: 0;
-    box-shadow: none;
-    padding: 12px clamp(16px, 3vw, 36px) 18px;
-    background: var(--cvn-panel);
-    backdrop-filter: none;
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue-topline {
-    margin: 0 0 8px;
-    border-bottom: 1px solid var(--cvn-border);
-    padding-bottom: 7px;
-}
-
-#chronicle-vn-overlay[data-layout="chat"] .cvn-speaker-name {
-    border: 0;
-    border-left: 3px solid var(--cvn-accent);
-    background: transparent;
-    padding: 3px 10px;
-}
-
-#chronicle-vn-overlay .cvn-footer {
-    min-height: 46px;
-    display: grid;
-    grid-template-columns: 42px 46px minmax(90px, 1fr) 46px 42px;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
-    border: 1px solid var(--cvn-border);
-    border-top: 0;
-    background: var(--cvn-panel);
-    font-family: var(--uiFont, system-ui, sans-serif);
-}
-
-#chronicle-vn-overlay .cvn-nav {
-    height: 33px;
-    font-size: 1.35rem;
-    line-height: 1;
-}
-
-#chronicle-vn-overlay .cvn-position-label {
-    color: var(--cvn-muted);
-    text-align: center;
-    font-size: .7rem;
-    font-weight: 700;
-    letter-spacing: .1em;
-    font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 760px) {
-    #chronicle-vn-overlay .cvn-header {
-        grid-template-columns: minmax(0, 1fr) auto 34px;
-        gap: 6px;
-    }
+/* ------------------------------- Responsive ---------------------------- */
+@media (max-width: 820px) {
+    #chronicle-vn-overlay { grid-template-rows: 38px minmax(0, 1fr) 38px auto; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(126px, 30%) minmax(0, 1fr); }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer { padding: 6px; gap: 5px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { min-height: 66px; gap: 5px; padding: 4px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 44px; height: 56px; flex-basis: 44px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 40px; font-size: 1rem; }
+    #chronicle-vn-overlay .cvn-dialogue-text { padding: 12px 14px 16px; }
+    #chronicle-vn-overlay .cvn-header { gap: 6px; padding-inline: 6px; }
     #chronicle-vn-overlay .cvn-header-status { display: none; }
-    #chronicle-vn-overlay .cvn-counter { padding: 3px 5px; font-size: .58rem; }
-    #chronicle-vn-overlay .cvn-dialogue { left: 2%; right: 2%; bottom: 1%; max-height: 48%; padding: 0 12px 10px; }
-    #chronicle-vn-overlay[data-layout="cards"] .cvn-main { grid-template-columns: minmax(112px, 31%) minmax(0, 1fr); }
-    #chronicle-vn-overlay[data-layout="cards"] .cvn-cast-layer { padding: 6px; }
-    #chronicle-vn-overlay[data-layout="cards"] .cvn-actor-media { width: 46px; flex-basis: 46px; height: 58px; }
-    #chronicle-vn-overlay[data-layout="cards"] .cvn-actor-placeholder { width: 40px; font-size: 1rem; }
-    #chronicle-vn-overlay[data-layout="cards"] .cvn-dialogue { padding: 12px; }
-    #chronicle-vn-overlay .cvn-footer { grid-template-columns: 34px 38px minmax(50px, 1fr) 38px 34px; gap: 4px; padding: 4px; }
+    #chronicle-vn-overlay .cvn-counter { font-size: .55rem; padding: 2px 4px; }
+    #chronicle-vn-overlay .cvn-footer { gap: 4px; padding-inline: 5px; grid-template-columns: 32px 32px minmax(0, 1fr) 32px 32px; }
+    #chronicle-vn-overlay .cvn-composer { padding: 5px; gap: 5px; }
+    #chronicle-vn-overlay .cvn-command-hint { display: none; }
+    #chronicle-vn-overlay .cvn-send { min-width: 56px; padding-inline: 8px; }
+}
+
+@media (max-width: 560px) {
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(90px, 25%) minmax(0, 1fr); }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { flex-direction: column; min-height: 82px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: 58px; flex: 0 0 58px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { width: 100%; text-align: center; font-size: .65rem; }
+    #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(72px, 22%) minmax(0, 1fr); }
+    #chronicle-vn-overlay .cvn-speaker-name { font-size: .95rem; }
+    #chronicle-vn-overlay .cvn-part-label { display: none; }
+    #chronicle-vn-overlay.is-immersive .cvn-dialogue { left: 8px; right: 8px; bottom: 8px; max-height: 42vh; }
+    #chronicle-vn-overlay.is-immersive .cvn-cast-layer { padding-inline: 8px; }
+    #chronicle-vn-overlay.is-immersive .cvn-actor { max-width: 46%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #chronicle-vn-overlay *,
-    #chronicle-vn-overlay *::before,
-    #chronicle-vn-overlay *::after {
+    #chronicle-vn-overlay *, #chronicle-vn-overlay *::before, #chronicle-vn-overlay *::after {
         transition-duration: 0ms !important;
         animation-duration: 0ms !important;
         animation-iteration-count: 1 !important;

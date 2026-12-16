@@ -29,6 +29,18 @@ function makeCheckbox(id, label, key) {
         </label>`;
 }
 
+function makeColor(id, label, key) {
+    return `<div class="cvn-control cvn-color-control"><label for="${id}">${label}</label><input id="${id}" type="color" data-setting="${key}"></div>`;
+}
+
+function makeText(id, label, key, placeholder = '') {
+    return `<div class="cvn-control"><label for="${id}">${label}</label><input id="${id}" type="text" data-setting="${key}" placeholder="${placeholder}"></div>`;
+}
+
+function makeTextarea(id, label, key, placeholder = '', rows = 3) {
+    return `<div class="cvn-control cvn-control-column"><label for="${id}">${label}</label><textarea id="${id}" rows="${rows}" data-setting="${key}" placeholder="${placeholder}"></textarea></div>`;
+}
+
 function makeSettingsMarkup() {
     return `
         <div class="inline-drawer chronicle-vn-settings">
@@ -37,117 +49,128 @@ function makeSettingsMarkup() {
                 <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
             </div>
             <div class="inline-drawer-content">
-                <div class="cvn-settings-intro">
-                    A non-destructive VN presentation layer for existing chat messages. It never splits, renames, edits, or saves chat messages.
-                </div>
+                <p class="cvn-settings-intro">A read-only story presentation layer. Message history remains unchanged; all speaker pages exist only in the reader.</p>
                 <div class="cvn-settings-actions">
-                    <button id="cvn-open-toggle" class="menu_button">Open VN Reader</button>
-                    <button id="cvn-refresh-sprites" class="menu_button">Refresh sprite cache</button>
+                    <button id="cvn-open-toggle" class="menu_button">Open Reader</button>
+                    <button id="cvn-refresh-sprites" class="menu_button">Refresh sprites</button>
                 </div>
 
                 <details open class="cvn-settings-section">
-                    <summary>Presentation</summary>
+                    <summary>Reader layout</summary>
                     <div class="cvn-control">
-                        <label for="cvn-layout">Interface layout</label>
+                        <label for="cvn-layout">Presentation</label>
                         <select id="cvn-layout" data-setting="layout">
-                            <option value="stage">Stage · VN background with layered sprites</option>
-                            <option value="cards">Cast & Dialogue · sprites/cards beside text</option>
-                            <option value="chat">Chat-like · sprite strip above dialogue</option>
-                            <option value="fullscreen">Fullscreen · cover the application</option>
+                            <option value="conversation">Conversation · sprite rail beside dialogue</option>
+                            <option value="chat">Chat · compact transcript-style reading</option>
+                            <option value="stage">VN stage · layered character sprites</option>
                         </select>
                     </div>
                     <div class="cvn-control">
-                        <label for="cvn-skin">Visual theme</label>
+                        <label for="cvn-skin">Theme</label>
                         <select id="cvn-skin" data-setting="skin">
                             <option value="mists">Mists of Gopło</option>
                             <option value="inherit">Inherit SillyTavern theme</option>
                         </select>
                     </div>
+                    ${makeCheckbox('cvn-use-st-formatting', 'Render with SillyTavern formatting (Regex, Markdown and sanitized HTML)', 'useSTFormatting')}
+                    ${makeCheckbox('cvn-show-header', 'Show reader title and counters', 'showHeader')}
+                    ${makeCheckbox('cvn-show-speaker-name', 'Show speaker name plate', 'showSpeakerName')}
                     ${makeCheckbox('cvn-keyboard-navigation', 'Enable keyboard navigation', 'keyboardNavigation')}
-                    <small class="cvn-help">Left/right arrows move between parts. When a message ends, the next arrow advances to the next message. Escape closes the reader.</small>
+                    <p class="cvn-help">Enter sends; Shift+Enter inserts a new line. Left/Right changes parts. Escape exits fullscreen or closes the reader. The reader composer sends through SillyTavern, so slash commands work normally.</p>
                 </details>
 
                 <details open class="cvn-settings-section">
-                    <summary>Sprites & cast</summary>
+                    <summary>Speakers and sprites</summary>
                     ${makeCheckbox('cvn-show-character-sprites', 'Show character sprites', 'showCharacterSprites')}
-                    ${makeCheckbox('cvn-show-companions', 'Show group companions as well as the speaker', 'showCompanions')}
-                    ${makeCheckbox('cvn-show-user-sprites', 'Show user persona sprites', 'showUserSprites')}
-                    ${makeCheckbox('cvn-show-avatar-fallback', 'Use character-card portrait when no sprite is available', 'showAvatarFallback')}
-                    ${makeCheckbox('cvn-fallback-any-sprite', 'Use any available sprite as a last sprite fallback', 'fallbackToAnySprite')}
-                    <div class="cvn-control">
-                        <label for="cvn-default-expression">Default / fallback expression</label>
-                        <input id="cvn-default-expression" type="text" placeholder="neutral" data-setting="defaultExpression">
-                    </div>
-                    <div class="cvn-control">
-                        <label for="cvn-user-folder">User persona sprite folder</label>
-                        <input id="cvn-user-folder" type="text" placeholder="Persona name or folder" data-setting="userSpriteFolder">
-                    </div>
-                    <div class="cvn-control">
-                        <label for="cvn-max-cast">Maximum visible cast members</label>
-                        <input id="cvn-max-cast" type="number" min="1" max="12" step="1" data-setting="maxCastSprites">
-                    </div>
-                    <div class="cvn-control">
-                        <label for="cvn-narrator-name">Narrator label</label>
-                        <input id="cvn-narrator-name" type="text" placeholder="Narrator" data-setting="narratorName">
-                    </div>
-                    <div class="cvn-control">
-                        <label for="cvn-narrator-folder">Narrator sprite folder</label>
-                        <input id="cvn-narrator-folder" type="text" placeholder="Narrator" data-setting="narratorSpriteFolder">
-                    </div>
-                    <div class="cvn-control cvn-control-column">
-                        <label for="cvn-extra-speakers">Additional speaker labels</label>
-                        <textarea id="cvn-extra-speakers" rows="2" placeholder="One speaker per line" data-setting="extraSpeakerNames"></textarea>
-                    </div>
-                    <div class="cvn-control cvn-control-column">
-                        <label for="cvn-folder-overrides">Character sprite-folder overrides</label>
-                        <textarea id="cvn-folder-overrides" rows="3" placeholder="Yar = Yar_Sprites&#10;Narrator = Narrator" data-setting="characterFolderOverrides"></textarea>
-                    </div>
-                    <small class="cvn-help">Expression markers use the label from your sprite filename. For example, admiration.png and admiration-0.png both belong to the admiration expression.</small>
+                    ${makeCheckbox('cvn-show-companions', 'Keep other group members visible', 'showCompanions')}
+                    ${makeCheckbox('cvn-show-user-sprites', 'Show my persona sprite beside the scene', 'showUserSprites')}
+                    ${makeCheckbox('cvn-show-avatar-fallback', 'Use character-card portrait if sprite folder is missing', 'showAvatarFallback')}
+                    ${makeCheckbox('cvn-fallback-any-sprite', 'Use any available sprite when the expression is missing', 'fallbackToAnySprite')}
+                    ${makeCheckbox('cvn-auto-hide-sprites', 'Auto-hide inactive cast members', 'autoHideSprites')}
+                    ${makeText('cvn-default-expression', 'Default expression', 'defaultExpression', 'neutral')}
+                    ${makeText('cvn-user-folder', 'User persona sprite folder', 'userSpriteFolder', 'Defaults to the persona name')}
+                    ${makeText('cvn-narrator-name', 'Narrator speaker label', 'narratorName', 'Narrator')}
+                    ${makeText('cvn-narrator-folder', 'Narrator sprite folder', 'narratorSpriteFolder', 'Narrator')}
+                    <div class="cvn-control"><label for="cvn-max-cast">Maximum visible cast</label><input id="cvn-max-cast" type="number" min="1" max="12" data-setting="maxCastSprites"></div>
+                    ${makeTextarea('cvn-extra-speakers', 'Additional known speaker labels', 'extraSpeakerNames', 'One guest/NPC name per line', 3)}
+                    ${makeTextarea('cvn-folder-overrides', 'Sprite-folder overrides', 'characterFolderOverrides', 'Yar = Winter Outfit\nNarrator = Storyteller', 3)}
+                    <p class="cvn-help">Default sprite folders are named exactly after the character card or persona. No _Sprites suffix is added. A custom folder or subfolder can be assigned above.</p>
                 </details>
 
                 <details class="cvn-settings-section">
-                    <summary>Stage & focus</summary>
-                    ${makeCheckbox('cvn-focus-mode', 'Focus the active speaker', 'focusMode')}
-                    ${makeRange('cvn-inactive-brightness', 'Inactive sprite brightness', 'inactiveBrightness', 15, 100, 1, '%')}
-                    ${makeRange('cvn-sprite-scale', 'Sprite scale', 'spriteScale', 50, 160, 1, '%')}
-                    ${makeRange('cvn-transition-speed', 'Transition speed', 'transitionSpeed', 0, 1000, 10, 'ms')}
+                    <summary>Dialogue appearance</summary>
+                    ${makeCheckbox('cvn-apply-name-colors', 'Override speaker-name colours', 'applySpeakerNameColors')}
+                    ${makeColor('cvn-name-color', 'Default speaker-name colour', 'speakerNameColor')}
+                    ${makeCheckbox('cvn-apply-text-color', 'Override dialogue text colour', 'applyDialogueTextColor')}
+                    ${makeColor('cvn-text-color', 'Default dialogue text colour', 'dialogueTextColor')}
+                    ${makeRange('cvn-dialogue-font', 'Dialogue font scale', 'dialogueFontScale', 70, 180, 1, '%')}
+                    ${makeRange('cvn-dialogue-line-height', 'Dialogue line height', 'dialogueLineHeight', 110, 240, 1, '%')}
+                    ${makeTextarea('cvn-speaker-colors', 'Per-speaker colours', 'speakerColorOverrides', 'Yar = #d8ad69 | #f3ead8\nYaroslava = #c57a72 | #f2e5dc\nNarrator = #9ba58d | #ded7c7', 4)}
+                    <p class="cvn-help">Format: <code>Speaker = #nameColour | #textColour</code>. The two override switches are off by default, so your existing theme and custom message CSS keep control until you explicitly enable them.</p>
+                </details>
+
+                <details class="cvn-settings-section">
+                    <summary>Focus, motion and stage</summary>
+                    ${makeCheckbox('cvn-focus-mode', 'Focus active speaker and dim companions', 'focusMode')}
+                    ${makeRange('cvn-inactive-brightness', 'Inactive sprite brightness', 'inactiveBrightness', 0, 100, 1, '%')}
+                    ${makeRange('cvn-sprite-scale', 'Global sprite scale', 'spriteScale', 35, 200, 1, '%')}
+                    ${makeRange('cvn-active-scale', 'Active speaker scale', 'activeSpeakerScale', 100, 140, 1, '%')}
+                    ${makeRange('cvn-focus-transition', 'Focus / defocus transition', 'focusTransition', 0, 1500, 10, 'ms')}
+                    ${makeCheckbox('cvn-sprite-entrance', 'Fade in active sprite when switching speaker', 'spriteEntrance')}
+                    ${makeRange('cvn-entry-duration', 'Sprite entrance duration', 'entryDuration', 0, 1200, 10, 'ms')}
+                    ${makeCheckbox('cvn-shake', 'Shake active speaker while talking', 'spriteShake')}
+                    ${makeRange('cvn-shake-strength', 'Shake intensity', 'shakeStrength', 0, 15, 1, 'px')}
+                    ${makeRange('cvn-shake-speed', 'Shake cycle duration', 'shakeSpeed', 150, 2000, 10, 'ms')}
+                    ${makeCheckbox('cvn-jump', 'Small jump / bounce while speaking', 'spriteJump')}
+                    ${makeRange('cvn-jump-height', 'Jump height', 'jumpHeight', 0, 60, 1, 'px')}
+                    ${makeRange('cvn-jump-speed', 'Jump cycle duration', 'jumpSpeed', 150, 2000, 10, 'ms')}
+                    ${makeCheckbox('cvn-breathing', 'Idle breathing for inactive sprites', 'idleBreathing')}
+                    ${makeCheckbox('cvn-sprite-shadow', 'Sprite drop shadow', 'spriteShadow')}
+                    ${makeRange('cvn-transition-speed', 'Transition speed', 'transitionSpeed', 0, 1500, 10, 'ms')}
                     ${makeCheckbox('cvn-letterbox', 'Cinematic letterbox bars', 'letterboxEnabled')}
-                    ${makeRange('cvn-letterbox-size', 'Letterbox height', 'letterboxSize', 0, 15, 1, 'vh')}
+                    <div class="cvn-control"><label for="cvn-letterbox-orientation">Letterbox orientation</label><select id="cvn-letterbox-orientation" data-setting="letterboxOrientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></div>
+                    ${makeColor('cvn-letterbox-color', 'Letterbox colour', 'letterboxColor')}
+                    ${makeRange('cvn-letterbox-size', 'Letterbox size', 'letterboxSize', 0, 20, 1, 'vh')}
                 </details>
 
                 <details class="cvn-settings-section">
-                    <summary>World tint</summary>
-                    <div class="cvn-control">
-                        <label for="cvn-world-tint-color">World tint colour</label>
-                        <input id="cvn-world-tint-color" type="color" data-setting="worldTintColor">
-                    </div>
-                    ${makeRange('cvn-world-tint-opacity', 'Tint strength', 'worldTintOpacity', 0, 70, 1, '%')}
-                    ${makeRange('cvn-world-brightness', 'Brightness', 'worldBrightness', 50, 160, 1, '%')}
-                    ${makeRange('cvn-world-contrast', 'Contrast', 'worldContrast', 50, 160, 1, '%')}
-                    ${makeRange('cvn-world-saturation', 'Saturation', 'worldSaturation', 0, 200, 1, '%')}
-                    ${makeRange('cvn-world-sepia', 'Sepia', 'worldSepia', 0, 100, 1, '%')}
+                    <summary>World tint and filters</summary>
+                    ${makeColor('cvn-world-tint-color', 'Tint colour', 'worldTintColor')}
+                    ${makeRange('cvn-world-tint-opacity', 'Tint opacity', 'worldTintOpacity', 0, 100, 1, '%')}
+                    ${makeRange('cvn-world-blur', 'Blur', 'worldBlur', 0, 20, 1, 'px')}
+                    ${makeRange('cvn-world-brightness', 'Brightness', 'worldBrightness', 0, 200, 1, '%')}
+                    ${makeRange('cvn-world-contrast', 'Contrast', 'worldContrast', 0, 200, 1, '%')}
+                    ${makeRange('cvn-world-grayscale', 'Grayscale', 'worldGrayscale', 0, 100, 1, '%')}
                     ${makeRange('cvn-world-hue', 'Hue rotation', 'worldHue', 0, 360, 1, '°')}
-                    ${makeRange('cvn-world-blur', 'Background blur', 'worldBlur', 0, 12, 1, 'px')}
+                    ${makeRange('cvn-world-invert', 'Invert', 'worldInvert', 0, 100, 1, '%')}
+                    ${makeRange('cvn-world-saturation', 'Saturation', 'worldSaturation', 0, 250, 1, '%')}
+                    ${makeRange('cvn-world-sepia', 'Sepia', 'worldSepia', 0, 100, 1, '%')}
                 </details>
 
                 <details class="cvn-settings-section">
-                    <summary>Character tint & shadow</summary>
-                    ${makeRange('cvn-character-brightness', 'Character brightness', 'characterBrightness', 50, 160, 1, '%')}
-                    ${makeRange('cvn-character-saturation', 'Character saturation', 'characterSaturation', 0, 200, 1, '%')}
-                    ${makeRange('cvn-character-sepia', 'Character sepia', 'characterSepia', 0, 100, 1, '%')}
-                    ${makeRange('cvn-character-hue', 'Character hue rotation', 'characterHue', 0, 360, 1, '°')}
-                    ${makeRange('cvn-character-contrast', 'Character contrast', 'characterContrast', 50, 160, 1, '%')}
-                    ${makeRange('cvn-shadow-x', 'Shadow horizontal offset', 'shadowX', -30, 30, 1, 'px')}
-                    ${makeRange('cvn-shadow-y', 'Shadow vertical offset', 'shadowY', -10, 40, 1, 'px')}
-                    ${makeRange('cvn-shadow-blur', 'Shadow blur', 'shadowBlur', 0, 40, 1, 'px')}
+                    <summary>Character tint and shadow</summary>
+                    ${makeColor('cvn-character-tint-color', 'Character tint colour', 'characterTintColor')}
+                    ${makeRange('cvn-character-tint-opacity', 'Character tint opacity', 'characterTintOpacity', 0, 100, 1, '%')}
+                    ${makeRange('cvn-character-brightness', 'Brightness', 'characterBrightness', 0, 200, 1, '%')}
+                    ${makeRange('cvn-character-contrast', 'Contrast', 'characterContrast', 0, 200, 1, '%')}
+                    ${makeRange('cvn-character-grayscale', 'Grayscale', 'characterGrayscale', 0, 100, 1, '%')}
+                    ${makeRange('cvn-character-hue', 'Hue rotation', 'characterHue', 0, 360, 1, '°')}
+                    ${makeRange('cvn-character-invert', 'Invert', 'characterInvert', 0, 100, 1, '%')}
+                    ${makeRange('cvn-character-saturation', 'Saturation', 'characterSaturation', 0, 250, 1, '%')}
+                    ${makeRange('cvn-character-sepia', 'Sepia', 'characterSepia', 0, 100, 1, '%')}
+                    ${makeRange('cvn-shadow-x', 'Shadow X offset', 'shadowX', -40, 40, 1, 'px')}
+                    ${makeRange('cvn-shadow-y', 'Shadow Y offset', 'shadowY', -20, 60, 1, 'px')}
+                    ${makeRange('cvn-shadow-blur', 'Shadow blur', 'shadowBlur', 0, 60, 1, 'px')}
                     ${makeRange('cvn-shadow-opacity', 'Shadow opacity', 'shadowOpacity', 0, 100, 1, '%')}
                 </details>
 
                 <div class="cvn-settings-note">
-                    <strong>Message format:</strong><br>
-                    <code>&lt;img="{{char}}_admiration"&gt;</code> selects admiration.png.<br>
-                    <code>&lt;img="{{char}}_admiration-0"&gt;</code> prefers admiration-0.png, then falls back to another admiration variant.<br>
-                    <code>&lt;img="{{user}}_joy"&gt;</code> selects the user persona's joy sprite when user sprites are enabled.
+                    <strong>Supported speaker formats</strong>
+                    <pre>Narrator:\nThe mist gathers over the lake.\n\nYar (admiration-0):\nI heard something.\n\nYaroslava: Look at the northern bank.\n\nUnlabelled text at the start of a message becomes Narrator. Each rendered paragraph or explicit line break is a separate part.</pre>
+                    <strong>Expression markers</strong>
+                    <pre>Yar (admiration-0): I did not expect that.\nYar:\n&lt;img="{{char}}_anger"&gt;Stay back.\n&lt;img="{{user}}_neutral"&gt; (for the user's own persona section)</pre>
+                    <strong>Input</strong>
+                    <p>Messages and commands are sent through SillyTavern's native send button. Examples: <code>/send text</code>, <code>/sendas name=Yar text</code>, <code>/sys text</code>. The extension does not implement a parallel command parser.</p>
                 </div>
             </div>
         </div>`;
@@ -161,6 +184,10 @@ function settingElementValue(element, value) {
         const unit = element.parentElement?.parentElement?.querySelector('[data-unit]')?.dataset.unit ?? '';
         if (output) output.value = `${element.value}${unit}`;
     }
+}
+
+function refreshAppearance(controller) {
+    controller.renderer?.applyAppearance(controller.settings);
 }
 
 function appendSettingsPanel(context, controller) {
@@ -183,16 +210,11 @@ function appendSettingsPanel(context, controller) {
             if (element.type === 'checkbox') value = element.checked;
             else if (element.type === 'number' || element.type === 'range') value = Number.parseInt(element.value, 10);
             else value = element.value;
-
             if ((element.type === 'number' || element.type === 'range') && !Number.isFinite(value)) value = settings[key];
             settings[key] = value;
+            refreshAppearance(controller);
             if (persist) controller.persist();
-            if (element.type === 'range' || element.type === 'color' || key === 'layout' || key === 'skin' || key === 'focusMode' || key === 'letterboxEnabled') {
-                controller.renderer?.applyAppearance(settings);
-                setReaderActive(controller.active, settings.layout);
-            }
-            if (persist) controller.refresh();
-
+            if (persist && controller.active) controller.refresh();
             if (element.type === 'range') settingElementValue(element, value);
         };
 
@@ -210,12 +232,28 @@ function appendSettingsPanel(context, controller) {
 
 function updateOpenButton() {
     const button = document.querySelector('#cvn-open-toggle');
-    if (button) button.textContent = document.body.classList.contains(BODY_CLASS) ? 'Close VN Reader' : 'Open VN Reader';
+    if (button) button.textContent = document.body.classList.contains(BODY_CLASS) ? 'Close Reader' : 'Open Reader';
 }
 
-function setReaderActive(active, layout) {
+function setReaderActive(active) {
     document.body.classList.toggle(BODY_CLASS, active);
-    document.body.classList.toggle('chronicle-vn-fullscreen', active && layout === 'fullscreen');
+}
+
+function nativeSendFromReader(text) {
+    const nativeInput = document.querySelector('#send_textarea');
+    const nativeSendButton = document.querySelector('#send_but');
+    if (!nativeInput || !nativeSendButton) {
+        console.error('[Chronicle VN] SillyTavern native composer (#send_textarea / #send_but) was not found.');
+        return false;
+    }
+
+    // Use SillyTavern's actual composer and click handler. This preserves slash
+    // command parsing, send-as behavior, extensions, macros and regular send logic.
+    nativeInput.value = text;
+    nativeInput.dispatchEvent(new Event('input', { bubbles: true }));
+    nativeInput.dispatchEvent(new Event('change', { bubbles: true }));
+    nativeSendButton.click();
+    return true;
 }
 
 export function initializeChronicleVN() {
@@ -236,13 +274,13 @@ export function initializeChronicleVN() {
         cursor: 0,
         partCursor: 0,
         active: false,
+        isFullscreen: false,
         persist() {
             saveSettings(currentContext(), settings);
         },
         async refresh({ preferLatest = false, preserveChatIndex = true } = {}) {
             const ctx = currentContext();
             if (!ctx || !this.active) return;
-
             const previousChatIndex = this.timeline[this.cursor]?.chatIndex;
             this.timeline = buildTimeline(ctx);
             if (!this.timeline.length) {
@@ -257,15 +295,13 @@ export function initializeChronicleVN() {
             } else {
                 this.cursor = Math.max(0, Math.min(this.cursor, this.timeline.length - 1));
             }
-
             this.partCursor = Math.max(0, this.partCursor);
             await this.renderer.render({ timeline: this.timeline, cursor: this.cursor, partCursor: this.partCursor, settings: this.settings });
             if (this.renderer.scene) this.partCursor = this.renderer.scene.cursor;
         },
         async navigate(action) {
             if (!this.timeline.length) return;
-            const parts = this.renderer.scene?.parts ?? [];
-
+            const pages = this.renderer.scene?.parts ?? [];
             switch (action) {
                 case 'previous':
                     if (this.partCursor > 0) this.partCursor--;
@@ -275,7 +311,7 @@ export function initializeChronicleVN() {
                     }
                     break;
                 case 'next':
-                    if (this.partCursor + 1 < parts.length) this.partCursor++;
+                    if (this.partCursor + 1 < pages.length) this.partCursor++;
                     else if (this.cursor < this.timeline.length - 1) {
                         this.cursor++;
                         this.partCursor = 0;
@@ -292,31 +328,63 @@ export function initializeChronicleVN() {
                 default:
                     return;
             }
-
             await this.renderer.render({ timeline: this.timeline, cursor: this.cursor, partCursor: this.partCursor, settings: this.settings });
             if (this.renderer.scene) this.partCursor = this.renderer.scene.cursor;
         },
         open() {
             if (this.active) return;
             if (!document.querySelector('#chat')) {
-                console.warn('[Chronicle VN] Could not find the SillyTavern chat container (#chat).');
+                console.warn('[Chronicle VN] Could not find SillyTavern chat container (#chat).');
                 return;
             }
             this.active = true;
             this.renderer.mount();
-            setReaderActive(true, settings.layout);
+            setReaderActive(true);
             this.timeline = buildTimeline(currentContext());
             this.cursor = Math.max(0, this.timeline.length - 1);
             this.partCursor = 0;
             this.refresh({ preferLatest: true, preserveChatIndex: false });
             updateOpenButton();
         },
-        close() {
+        async close() {
             if (!this.active) return;
+            if (document.fullscreenElement === this.renderer.root) {
+                try { await document.exitFullscreen(); } catch (error) { console.debug('[Chronicle VN] Could not exit fullscreen:', error); }
+            }
+            this.isFullscreen = false;
+            this.renderer.setFullscreen(false);
             this.active = false;
-            setReaderActive(false, settings.layout);
+            setReaderActive(false);
             this.renderer.unmount();
             updateOpenButton();
+        },
+        async toggleFullscreen() {
+            const root = this.renderer.root;
+            if (!root) return;
+            if (document.fullscreenElement === root || this.isFullscreen) {
+                if (document.fullscreenElement === root && document.exitFullscreen) {
+                    try { await document.exitFullscreen(); } catch (error) { console.debug('[Chronicle VN] Fullscreen exit failed:', error); }
+                }
+                this.isFullscreen = false;
+                this.renderer.setFullscreen(false);
+                return;
+            }
+            try {
+                if (root.requestFullscreen) {
+                    await root.requestFullscreen({ navigationUI: 'hide' });
+                    this.isFullscreen = true;
+                    this.renderer.setFullscreen(true, false);
+                    return;
+                }
+            } catch (error) {
+                console.warn('[Chronicle VN] Browser fullscreen was unavailable; using the immersive fallback.', error);
+            }
+            this.isFullscreen = true;
+            this.renderer.setFullscreen(true, true);
+        },
+        send(text) {
+            if (!String(text ?? '').trim()) return false;
+            return nativeSendFromReader(text);
         },
         toggle() {
             if (this.active) this.close(); else this.open();
@@ -328,6 +396,8 @@ export function initializeChronicleVN() {
         spriteRepository,
         onNavigate: action => controller.navigate(action),
         onClose: () => controller.close(),
+        onSend: text => controller.send(text),
+        onFullscreen: () => controller.toggleFullscreen(),
     });
 
     if (!appendSettingsPanel(context, controller) && document.body) {
@@ -367,6 +437,18 @@ export function initializeChronicleVN() {
         });
     }
 
+    document.addEventListener('fullscreenchange', () => {
+        if (!controller.active) return;
+        const isRootFullscreen = document.fullscreenElement === controller.renderer.root;
+        if (controller.isFullscreen && !isRootFullscreen) {
+            controller.isFullscreen = false;
+            controller.renderer.setFullscreen(false);
+        } else if (isRootFullscreen) {
+            controller.isFullscreen = true;
+            controller.renderer.setFullscreen(true, false);
+        }
+    });
+
     const onKeyDown = event => {
         if (!controller.active) return;
         if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -377,6 +459,10 @@ export function initializeChronicleVN() {
         if (isTyping) return;
 
         if (event.key === 'Escape') {
+            if (document.fullscreenElement === controller.renderer.root) {
+                // Let the browser exit fullscreen, but keep the reader open.
+                return;
+            }
             event.preventDefault();
             event.stopPropagation();
             controller.close();
@@ -392,7 +478,6 @@ export function initializeChronicleVN() {
     };
     document.addEventListener('keydown', onKeyDown);
 
-    // The reader starts closed after a reload so it never unexpectedly hides chat.
     updateOpenButton();
-    console.info('[Chronicle VN] Initialized. Chat messages are read-only; VN parts exist only in the renderer.');
+    console.info('[Chronicle VN] Initialized. Chat messages remain read-only; reader input is routed through SillyTavern native send handling.');
 }

@@ -183,3 +183,68 @@ test('matches named speaker markers when the character name contains underscores
     assert.equal(result.variantIndex, 2);
     assert.equal(result.text, 'Stay close.');
 });
+
+test('accepts both inline and next-line speaker dialogue forms', () => {
+    const source = 'Yar: I heard the horn.\n\nYaroslava:\nI heard it too.';
+    const parts = parseSpeakerParts(source, yar, speakers);
+    assert.equal(parts.length, 2);
+    assert.deepEqual(parts.map(part => part.speaker.name), ['Yar', 'Yaroslava']);
+    assert.equal(parts[0].text, 'I heard the horn.');
+    assert.equal(parts[1].text, 'I heard it too.');
+});
+
+test('supports expression in the speaker heading', () => {
+    const source = 'Yar (admiration-0): I did not expect that.';
+    const message = Object.freeze({ mes: source, name: 'Yar', is_user: false });
+    const parts = buildPresentationParts(message, 2, yar, speakers, { defaultExpression: 'neutral' });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.name, 'Yar');
+    assert.equal(parts[0].expressionName, 'admiration');
+    assert.equal(parts[0].variantIndex, 0);
+    assert.equal(parts[0].text, 'I did not expect that.');
+    assert.equal(message.mes, source);
+});
+
+test('unlabelled assistant prose belongs to Narrator and preserves paragraph boundaries', () => {
+    const source = 'The mist covers the lake.\n\nA horn sounds beyond the palisade.';
+    const parts = parseSpeakerParts(source, yar, speakers);
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'narrator');
+    assert.equal(parts[0].text, source);
+});
+
+test('a same-line expression heading can still use a body marker override', () => {
+    const source = 'Yar (admiration-0): <img="{{char}}_anger-2">Do not mistake me.';
+    const message = Object.freeze({ mes: source, name: 'Yar', is_user: false });
+    const parts = buildPresentationParts(message, 3, yar, speakers, { defaultExpression: 'neutral' });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].expressionName, 'anger');
+    assert.equal(parts[0].variantIndex, 2);
+    assert.equal(parts[0].text, 'Do not mistake me.');
+});
+
+
+test('accepts bracketed speaker and bracketed expression syntax', () => {
+    const source = '[Yar] [admiration-0]: I did not expect that.';
+    const message = Object.freeze({ mes: source, name: 'Yar', is_user: false });
+    const parts = buildPresentationParts(message, 4, yar, speakers, { defaultExpression: 'neutral' });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'yar');
+    assert.equal(parts[0].expressionName, 'admiration');
+    assert.equal(parts[0].variantIndex, 0);
+    assert.equal(parts[0].text, 'I did not expect that.');
+});
+
+test('formats persona passages with user semantics even inside an assistant message', () => {
+    let receivedUserFlag = false;
+    const context = {
+        messageFormatting(text, name, isSystem, isUser, messageId) {
+            receivedUserFlag = isUser;
+            assert.equal(messageId, -1);
+            return text;
+        },
+    };
+    const userPart = { text: 'I will go first.', speaker: { id: 'user', name: 'Manul', kind: 'user' } };
+    formatPresentationPart(context, userPart, { name: 'Yar', is_user: false });
+    assert.equal(receivedUserFlag, true);
+});

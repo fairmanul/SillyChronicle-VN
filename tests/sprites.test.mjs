@@ -126,3 +126,25 @@ test('accepts ordinary punctuation in SillyTavern folder names', async () => {
         assert.equal(result.path, '/characters/Alice%20(Winter)/neutral.png');
     });
 });
+
+test('defaults the user sprite folder to the active persona name', async () => {
+    const originalFetch = globalThis.fetch;
+    let requestedFolder = '';
+    globalThis.fetch = async url => {
+        requestedFolder = new URL(url, 'http://localhost').searchParams.get('name');
+        return { ok: true, json: async () => [{ label: 'neutral', path: '/characters/Manul/neutral.png' }] };
+    };
+    try {
+        const repository = new SpriteRepository();
+        const user = { id: 'user', name: 'Manul', kind: 'user', spriteFolders: ['Manul'] };
+        const result = await repository.resolveSpeakerSprite(user, { expressionName: 'neutral' }, {
+            ...settings,
+            userSpriteFolder: '',
+            showUserSprites: true,
+        });
+        assert.equal(requestedFolder, 'Manul');
+        assert.equal(result.path, '/characters/Manul/neutral.png');
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});

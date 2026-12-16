@@ -1,6 +1,9 @@
 import { buildPresentationParts } from './parser.js';
 import { buildSpeakerDirectory, buildVisibleCast, isNavigableMessage } from './speakers.js';
 
+const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
+
 function createElement(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -31,9 +34,9 @@ export function buildMessageParts(context, timelineItem, settings) {
 }
 
 /**
- * Format an ephemeral VN passage without giving messageFormatting its real chat
- * index. SillyTavern 1.19.1 can write substituted text back to chat[0] when the
- * formatter receives message ID 0; -1 is its documented transient-message ID.
+ * Format a temporary section with SillyTavern's own pipeline. `-1` is crucial:
+ * ST 1.19.1 can write substituted content back to chat[0] for message ID 0.
+ * isUser follows the temporary speaker so persona dialogue receives user styles.
  */
 export function formatPresentationPart(context, part, message) {
     const format = context?.messageFormatting;
@@ -42,11 +45,111 @@ export function formatPresentationPart(context, part, message) {
         part.text,
         part.speaker?.name || message?.name || '',
         Boolean(message?.is_system),
-        Boolean(message?.is_user || part.speaker?.kind === 'user'),
+        Boolean(part.speaker?.kind === 'user'),
         -1,
         {},
         false,
     );
+}
+
+function escapeText(text) {
+    return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Split already-formatted, already-sanitized HTML into dialogue pages.
+ * This follows the same DOM-range principle used by Silly Teyvat's dialogue
+ * pager: paragraphs, block elements, explicit <br>, and hard line breaks form
+ * pages. It only clones contents into detached fragments; it never edits the
+ * chat's rendered message DOM or source message object.
+ */
+export function splitFormattedPages(html, plainText = '') {
+    const template = document.createElement('template');
+    template.innerHTML = String(html || escapeText(plainText)).replace(/\r\n?/g, '\n');
+    const root = template.content;
+    const doc = root.ownerDocument;
+    const pages = [];
+    let start = [root, 0];
+
+    function flush(end, next = end) {
+        let fragment;
+        if (start[0] === root && end[0] === root) {
+            // DocumentFragment boundary ranges are inconsistent in some browsers.
+            // Copy the direct children explicitly, as Silly Teyvat's pager does.
+            fragment = doc.createDocumentFragment();
+            const children = root.childNodes;
+            let textBuffer = '';
+            for (let index = start[1]; index < end[1]; index++) {
+                const child = children[index];
+                if (child.nodeType === 3) {
+                    textBuffer += child.data;
+                } else {
+                    if (textBuffer) {
+                        fragment.append(doc.createTextNode(textBuffer));
+                        textBuffer = '';
+                    }
+                    fragment.append(child.cloneNode(true));
+                }
+            }
+            if (textBuffer) fragment.append(doc.createTextNode(textBuffer));
+        } else {
+            const range = doc.createRange();
+            range.setStart(...start);
+            range.setEnd(...end);
+            fragment = range.cloneContents();
+            if (fragment.childNodes.length > 1) fragment.normalize();
+        }
+
+        const hasElement = fragment.firstElementChild !== null;
+        const hasPlayableContent = hasElement && Boolean(fragment.querySelector('img, video, audio, iframe, hr, input, button'));
+        if (fragment.textContent.trim() || hasPlayableContent) {
+            // Presentation clones must not duplicate IDs or autoplay media.
+            if (hasElement) {
+                fragment.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+                fragment.querySelectorAll('[autoplay]').forEach(element => element.removeAttribute('autoplay'));
+            }
+            pages.push(fragment);
+        }
+        start = next;
+    }
+
+    function visit(node, parent, index) {
+        if (node.nodeType === 3) {
+            const data = node.data;
+            if (data.includes('\n') || data.includes('\r')) {
+                // Explicit line breaks count as VN page boundaries. Visual wrapping
+                // from a narrow viewport does not, because it creates no text node.
+                for (const match of data.matchAll(/\r\n|\r|\n/g)) {
+                    flush([node, match.index], [node, match.index + match[0].length]);
+                }
+            }
+            return;
+        }
+        if (node.nodeType !== 1) return;
+
+        const before = [parent, index];
+        const after = [parent, index + 1];
+        if (node.tagName === 'BR') {
+            flush(before, after);
+            return;
+        }
+        if (ATOMIC.has(node.tagName)) {
+            flush(before);
+            flush(after);
+            return;
+        }
+        if (BLOCKS.has(node.tagName)) flush(before);
+        const children = node.childNodes;
+        for (let childIndex = 0; childIndex < children.length; childIndex++) {
+            visit(children[childIndex], node, childIndex);
+        }
+        if (BLOCKS.has(node.tagName)) flush(after);
+    }
+
+    const children = root.childNodes;
+    for (let index = 0; index < children.length; index++) visit(children[index], root, index);
+    flush([root, children.length]);
+    return pages.length ? pages : [doc.createDocumentFragment()];
 }
 
 function initials(name) {
@@ -57,24 +160,42 @@ function initials(name) {
 function makeActorCard(speaker) {
     const card = createElement('figure', 'cvn-actor');
     card.dataset.speakerId = speaker.id;
+    card.dataset.kind = speaker.kind || 'character';
     const media = createElement('div', 'cvn-actor-media');
     const image = createElement('img', 'cvn-actor-image');
     image.alt = `${speaker.name} sprite`;
     image.decoding = 'async';
     image.loading = 'eager';
+    const tint = createElement('div', 'cvn-actor-tint');
     const placeholder = createElement('div', 'cvn-actor-placeholder', initials(speaker.name));
     const label = createElement('figcaption', 'cvn-actor-label', speaker.name);
-    media.append(image, placeholder);
+    media.append(image, tint, placeholder);
     card.append(media, label);
-    return { card, image, placeholder, label };
+    return { card, image, tint, placeholder, label };
+}
+
+function parseSpeakerColorOverrides(source) {
+    const result = new Map();
+    for (const line of String(source ?? '').split(/\r?\n/)) {
+        const match = line.match(/^\s*(.+?)\s*=\s*(#[0-9a-f]{6})\s*(?:\|\s*(#[0-9a-f]{6}))?\s*$/i);
+        if (!match) continue;
+        result.set(match[1].trim().toLocaleLowerCase(), { name: match[2], text: match[3] || '' });
+    }
+    return result;
+}
+
+function safeColor(value, fallback) {
+    return /^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? value : fallback;
 }
 
 export class VNRenderer {
-    constructor({ contextProvider, spriteRepository, onNavigate, onClose }) {
+    constructor({ contextProvider, spriteRepository, onNavigate, onClose, onSend, onFullscreen }) {
         this.contextProvider = contextProvider;
         this.spriteRepository = spriteRepository;
         this.onNavigate = onNavigate;
         this.onClose = onClose;
+        this.onSend = onSend;
+        this.onFullscreen = onFullscreen;
         this.root = null;
         this.scene = null;
         this.renderSequence = 0;
@@ -88,7 +209,7 @@ export class VNRenderer {
         this.root = createElement('section', 'chronicle-vn-overlay');
         this.root.id = 'chronicle-vn-overlay';
         this.root.setAttribute('role', 'region');
-        this.root.setAttribute('aria-label', 'Visual novel reader');
+        this.root.setAttribute('aria-label', 'Chronicle visual novel reader');
 
         const header = createElement('header', 'cvn-header');
         this.title = createElement('div', 'cvn-title', 'MISTS OF GOPŁO');
@@ -97,8 +218,10 @@ export class VNRenderer {
         this.partCounter = createElement('span', 'cvn-counter cvn-part-counter', 'PART 1 / 1');
         this.messageCounter = createElement('span', 'cvn-counter cvn-message-counter', 'MESSAGE 1 / 1');
         this.headerCounters.append(this.partCounter, this.messageCounter);
-        this.closeButton = makeButton('cvn-close', '×', 'Return to normal chat', this.onClose);
-        header.append(this.title, this.headerStatus, this.headerCounters, this.closeButton);
+        this.fullscreenButton = makeButton('cvn-fullscreen', '⛶', 'Toggle immersive fullscreen', () => this.onFullscreen?.());
+        this.closeButton = makeButton('cvn-close', '×', 'Return to normal SillyTavern chat', this.onClose);
+        header.append(this.title, this.headerStatus, this.headerCounters, this.fullscreenButton, this.closeButton);
+        this.header = header;
 
         this.main = createElement('main', 'cvn-main');
         this.stage = createElement('section', 'cvn-stage');
@@ -108,14 +231,22 @@ export class VNRenderer {
         this.letterboxBottom = createElement('div', 'cvn-letterbox cvn-letterbox-bottom');
         this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom);
 
-        this.dialogue = createElement('section', 'cvn-dialogue');
+        this.dialogue = createElement('section', 'cvn-dialogue mes');
+        this.dialogue.setAttribute('is_user', 'false');
+        this.dialogue.setAttribute('is_system', 'false');
+        this.dialogueBlock = createElement('div', 'cvn-dialogue-block mes_block');
         this.dialogueTopline = createElement('div', 'cvn-dialogue-topline');
-        this.speakerName = createElement('div', 'cvn-speaker-name', 'Narrator');
-        this.partLabel = createElement('div', 'cvn-part-label', 'PART I');
-        this.dialogueTopline.append(this.speakerName, this.partLabel);
-        this.dialogueText = createElement('div', 'cvn-dialogue-text');
+        this.speakerNameBlock = createElement('div', 'cvn-speaker-name ch_name');
+        this.speakerName = createElement('span', 'name_text', 'Narrator');
+        this.speakerNameBlock.append(this.speakerName);
+        this.partLabel = createElement('div', 'cvn-part-label', 'PART 1');
+        this.dialogueTopline.append(this.speakerNameBlock, this.partLabel);
+        // Keep SillyTavern's .mes_text hook in the rendered subtree so theme CSS,
+        // scoped regex styles and existing user selectors continue to apply.
+        this.dialogueText = createElement('div', 'cvn-dialogue-text mes_text');
         this.dialogueText.setAttribute('aria-live', 'polite');
-        this.dialogue.append(this.dialogueTopline, this.dialogueText);
+        this.dialogueBlock.append(this.dialogueTopline, this.dialogueText);
+        this.dialogue.append(this.dialogueBlock);
         this.main.append(this.stage, this.dialogue);
 
         const footer = createElement('footer', 'cvn-footer');
@@ -126,28 +257,54 @@ export class VNRenderer {
         this.nextMessageButton = makeButton('cvn-nav cvn-nav-message', '⇥', 'Next message', () => this.onNavigate('next-message'));
         footer.append(this.previousMessageButton, this.previousButton, this.positionLabel, this.nextButton, this.nextMessageButton);
 
-        this.root.append(header, this.main, footer);
-        document.body.append(this.root);
+        const composer = createElement('form', 'cvn-composer');
+        composer.addEventListener('submit', event => {
+            event.preventDefault();
+            const value = this.input.value;
+            if (!value.trim()) return;
+            const sent = this.onSend?.(value);
+            if (sent === false) return;
+            this.input.value = '';
+            this.input.focus();
+        });
+        this.input = createElement('textarea', 'cvn-input');
+        this.input.rows = 2;
+        this.input.setAttribute('aria-label', 'Message input');
+        this.input.placeholder = 'Write a message… You can also enter SillyTavern slash commands such as /sendas or /sys.';
+        this.input.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                composer.requestSubmit();
+            }
+        });
+        const composerActions = createElement('div', 'cvn-composer-actions');
+        const commandHint = createElement('span', 'cvn-command-hint', 'Slash commands use SillyTavern’s native command handler.');
+        const sendButton = makeButton('cvn-send', 'Send', 'Send message or execute slash command', () => composer.requestSubmit());
+        composerActions.append(commandHint, sendButton);
+        composer.append(this.input, composerActions);
+
+        this.root.append(header, this.main, footer, composer);
+        // Keep the reader inside #chat so user CSS such as `#chat .mes_text` and
+        // `#chat .mes[is_user=\"true\"]` still matches its temporary dialogue.
+        // The fixed-position reader escapes the scroll layout; visibility and
+        // pointer-events are explicitly restored on the reader root below.
+        const chatHost = document.querySelector('#chat');
+        (chatHost || document.body).append(this.root);
         this.observeChatBounds();
+        this.input.focus({ preventScroll: true });
     }
 
     observeChatBounds() {
-        const chat = document.querySelector('#chat');
-        if (!chat) return;
+        const anchor = document.querySelector('#sheld') || document.querySelector('#chat');
+        if (!anchor) return;
         const update = () => {
-            if (!this.root?.isConnected) return;
-            if (this.root.dataset.layout === 'fullscreen') {
-                this.root.style.left = '0px';
-                this.root.style.top = '0px';
-                this.root.style.width = '100vw';
-                this.root.style.height = '100dvh';
-            } else {
-                const rect = chat.getBoundingClientRect();
-                this.root.style.left = `${Math.round(rect.left)}px`;
-                this.root.style.top = `${Math.round(rect.top)}px`;
-                this.root.style.width = `${Math.round(rect.width)}px`;
-                this.root.style.height = `${Math.round(rect.height)}px`;
-            }
+            if (!this.root?.isConnected || this.root.classList.contains('cvn-fallback-fullscreen')) return;
+            if (document.fullscreenElement === this.root) return;
+            const rect = anchor.getBoundingClientRect();
+            this.root.style.left = `${Math.round(rect.left)}px`;
+            this.root.style.top = `${Math.round(rect.top)}px`;
+            this.root.style.width = `${Math.round(rect.width)}px`;
+            this.root.style.height = `${Math.round(rect.height)}px`;
         };
         this.updateBounds = update;
         update();
@@ -155,7 +312,7 @@ export class VNRenderer {
         window.addEventListener('scroll', update, true);
         if (typeof ResizeObserver === 'function') {
             this.resizeObserver = new ResizeObserver(update);
-            this.resizeObserver.observe(chat);
+            this.resizeObserver.observe(anchor);
         }
         this.cleanupBounds = () => {
             window.removeEventListener('resize', update);
@@ -165,24 +322,35 @@ export class VNRenderer {
         };
     }
 
+    setFullscreen(active, fallback = false) {
+        if (!this.root?.isConnected) return;
+        // Fullscreen is always an immersive stage, independent of embedded layout.
+        this.root.classList.toggle('is-immersive', Boolean(active));
+        this.root.classList.toggle('cvn-fallback-fullscreen', Boolean(active && fallback));
+        document.body.classList.toggle('chronicle-vn-browser-fullscreen', Boolean(active && fallback));
+        if (!active) {
+            this.root.classList.remove('is-immersive', 'cvn-fallback-fullscreen');
+            document.body.classList.remove('chronicle-vn-browser-fullscreen');
+        }
+        this.updateBounds?.();
+    }
+
     applyAppearance(settings) {
         if (!this.root?.isConnected) return;
         this.root.dataset.layout = settings.layout;
+        this.header.hidden = !settings.showHeader;
+        this.root.style.gridTemplateRows = settings.showHeader ? '42px minmax(0, 1fr) auto auto' : 'minmax(0, 1fr) auto auto';
         this.root.dataset.skin = settings.skin === 'inherit' ? 'inherit' : 'mists';
         this.root.dataset.focus = settings.focusMode ? 'on' : 'off';
         this.root.style.setProperty('--cvn-sprite-scale', String(settings.spriteScale / 100));
-        this.root.style.setProperty('--cvn-inactive-brightness', String(settings.inactiveBrightness / 100));
-        this.root.style.setProperty('--cvn-character-brightness', String(settings.characterBrightness / 100));
-        this.root.style.setProperty('--cvn-character-saturation', `${settings.characterSaturation}%`);
-        this.root.style.setProperty('--cvn-character-sepia', `${settings.characterSepia}%`);
-        this.root.style.setProperty('--cvn-character-hue', `${settings.characterHue}deg`);
-        this.root.style.setProperty('--cvn-character-contrast', `${settings.characterContrast}%`);
-        this.root.style.setProperty('--cvn-world-brightness', String(settings.worldBrightness / 100));
-        this.root.style.setProperty('--cvn-world-contrast', `${settings.worldContrast}%`);
-        this.root.style.setProperty('--cvn-world-saturation', `${settings.worldSaturation}%`);
-        this.root.style.setProperty('--cvn-world-sepia', `${settings.worldSepia}%`);
-        this.root.style.setProperty('--cvn-world-hue', `${settings.worldHue}deg`);
-        this.root.style.setProperty('--cvn-world-blur', `${settings.worldBlur}px`);
+        this.root.style.setProperty('--cvn-active-scale', String(settings.activeSpeakerScale / 100));
+        this.root.style.setProperty('--cvn-focus-transition', `${settings.focusTransition}ms`);
+        this.root.style.setProperty('--cvn-entry-speed', `${settings.entryDuration}ms`);
+        this.root.style.setProperty('--cvn-inactive-brightness', `${settings.inactiveBrightness}%`);
+        this.root.style.setProperty('--cvn-character-tint-color', settings.characterTintColor);
+        this.root.style.setProperty('--cvn-character-tint-alpha', String(settings.characterTintOpacity / 100));
+        this.root.style.setProperty('--cvn-character-filter', `brightness(${settings.characterBrightness}%) contrast(${settings.characterContrast}%) grayscale(${settings.characterGrayscale}%) hue-rotate(${settings.characterHue}deg) invert(${settings.characterInvert}%) saturate(${settings.characterSaturation}%) sepia(${settings.characterSepia}%)`);
+        this.root.style.setProperty('--cvn-world-filter', `blur(${settings.worldBlur}px) brightness(${settings.worldBrightness}%) contrast(${settings.worldContrast}%) grayscale(${settings.worldGrayscale}%) hue-rotate(${settings.worldHue}deg) invert(${settings.worldInvert}%) saturate(${settings.worldSaturation}%) sepia(${settings.worldSepia}%)`);
         this.root.style.setProperty('--cvn-world-tint-color', settings.worldTintColor);
         this.root.style.setProperty('--cvn-world-tint-alpha', String(settings.worldTintOpacity / 100));
         this.root.style.setProperty('--cvn-shadow-x', `${settings.shadowX}px`);
@@ -190,7 +358,23 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-shadow-blur', `${settings.shadowBlur}px`);
         this.root.style.setProperty('--cvn-shadow-alpha', String(settings.shadowOpacity / 100));
         this.root.style.setProperty('--cvn-letterbox-size', `${settings.letterboxSize}vh`);
+        this.root.style.setProperty('--cvn-letterbox-color', settings.letterboxColor);
         this.root.style.setProperty('--cvn-transition-speed', `${settings.transitionSpeed}ms`);
+        this.root.style.setProperty('--cvn-shake-strength', `${settings.shakeStrength}px`);
+        this.root.style.setProperty('--cvn-shake-speed', `${settings.shakeSpeed}ms`);
+        this.root.style.setProperty('--cvn-jump-height', `${settings.jumpHeight}px`);
+        this.root.style.setProperty('--cvn-jump-speed', `${settings.jumpSpeed}ms`);
+        this.root.style.setProperty('--cvn-dialogue-font-scale', `${settings.dialogueFontScale}%`);
+        this.root.style.setProperty('--cvn-dialogue-line-height', `${settings.dialogueLineHeight / 100}`);
+        this.root.style.setProperty('--cvn-name-color', settings.speakerNameColor);
+        this.root.style.setProperty('--cvn-text-color', settings.dialogueTextColor);
+        this.root.dataset.applyNameColor = settings.applySpeakerNameColors ? 'on' : 'off';
+        this.root.dataset.applyTextColor = settings.applyDialogueTextColor ? 'on' : 'off';
+        this.root.dataset.shake = settings.spriteShake ? 'on' : 'off';
+        this.root.dataset.jump = settings.spriteJump ? 'on' : 'off';
+        this.root.dataset.breathing = settings.idleBreathing ? 'on' : 'off';
+        this.root.dataset.shadow = settings.spriteShadow ? 'on' : 'off';
+        this.root.dataset.letterbox = settings.letterboxEnabled ? settings.letterboxOrientation : 'off';
         this.root.classList.toggle('has-letterbox', Boolean(settings.letterboxEnabled));
         this.updateBounds?.();
     }
@@ -214,18 +398,28 @@ export class VNRenderer {
             const nodes = makeActorCard(actor.speaker);
             nodes.card.classList.toggle('is-speaking', actor.isActive);
             nodes.card.classList.toggle('is-companion', !actor.isActive);
-            if (actor.sprite?.source === 'avatar') nodes.card.classList.add('is-card-portrait');
-            if (actor.sprite?.source === 'sprite-fallback') nodes.card.classList.add('is-sprite-fallback');
+            nodes.card.classList.toggle('is-user-sprite', actor.speaker.kind === 'user');
+            nodes.card.classList.toggle('is-card-portrait', actor.sprite?.source === 'avatar');
+            nodes.card.classList.toggle('is-sprite-fallback', actor.sprite?.source === 'sprite-fallback');
+            nodes.card.classList.toggle('has-enter', actor.isActive && settings.spriteEntrance && settings.entryDuration > 0);
+            nodes.card.classList.toggle('has-shake', actor.isActive && settings.spriteShake);
+            nodes.card.classList.toggle('has-jump', actor.isActive && settings.spriteJump);
+            nodes.card.classList.toggle('has-breathing', !actor.isActive && settings.idleBreathing);
 
             if (actor.sprite?.path) {
+                const spriteUrl = `url(${JSON.stringify(String(actor.sprite.path))})`;
+                nodes.tint.style.maskImage = spriteUrl;
+                nodes.tint.style.webkitMaskImage = spriteUrl;
                 nodes.image.src = actor.sprite.path;
                 nodes.image.alt = `${actor.speaker.name} ${actor.sprite.expression || 'portrait'}`;
                 nodes.image.addEventListener('error', () => {
+                    nodes.tint.hidden = true;
                     nodes.image.hidden = true;
                     nodes.placeholder.hidden = false;
                 }, { once: true });
                 nodes.placeholder.hidden = true;
             } else {
+                nodes.tint.hidden = true;
                 nodes.image.hidden = true;
                 nodes.placeholder.hidden = false;
                 nodes.card.classList.add('is-placeholder-only');
@@ -235,6 +429,41 @@ export class VNRenderer {
             this.actorNodes.set(actor.speaker.id, nodes);
         }
         this.castLayer.classList.toggle('is-empty', castWithSprites.length === 0);
+    }
+
+    formatSpeakerPage(context, section, message, settings) {
+        if (!settings.useSTFormatting) return splitFormattedPages('', section.text);
+        let html = '';
+        try {
+            html = formatPresentationPart(context, section, message);
+        } catch (error) {
+            console.warn('[Chronicle VN] SillyTavern formatting failed; using plain text for this section.', error);
+        }
+        return splitFormattedPages(html, section.text);
+    }
+
+    async buildPages(context, item, settings) {
+        const sections = buildMessageParts(context, item, settings);
+        const pages = [];
+        for (const section of sections) {
+            const fragments = this.formatSpeakerPage(context, section, item.message, settings);
+            for (const fragment of fragments) {
+                if (!fragment.textContent?.trim() && !fragment.querySelector?.('img,video,audio,iframe')) continue;
+                pages.push({ ...section, fragment, pageIndex: pages.length });
+            }
+        }
+        return pages;
+    }
+
+    applySpeakerColors(part, settings) {
+        const overrides = parseSpeakerColorOverrides(settings.speakerColorOverrides);
+        const colors = overrides.get(String(part.speaker?.name ?? '').toLocaleLowerCase());
+        this.speakerName.style.color = settings.applySpeakerNameColors
+            ? safeColor(colors?.name, settings.speakerNameColor)
+            : '';
+        this.dialogueText.style.color = settings.applyDialogueTextColor
+            ? safeColor(colors?.text, settings.dialogueTextColor)
+            : '';
     }
 
     async render({ timeline, cursor, partCursor, settings }) {
@@ -249,7 +478,13 @@ export class VNRenderer {
         }
 
         const context = this.contextProvider();
-        const parts = buildMessageParts(context, item, settings);
+        const parts = await this.buildPages(context, item, settings);
+        if (sequence !== this.renderSequence) return;
+        if (!parts.length) {
+            this.renderEmpty();
+            return;
+        }
+
         const safePartCursor = Math.max(0, Math.min(partCursor, parts.length - 1));
         const part = parts[safePartCursor];
         this.scene = { parts, part, item, cursor: safePartCursor };
@@ -257,29 +492,25 @@ export class VNRenderer {
         this.partCounter.textContent = `PART ${safePartCursor + 1} / ${parts.length}`;
         this.messageCounter.textContent = `MESSAGE ${cursor + 1} / ${timeline.length}`;
         this.positionLabel.textContent = `MESSAGE ${cursor + 1} · PART ${safePartCursor + 1}`;
-        this.title.textContent = settings.skin === 'mists' ? 'MISTS OF GOPŁO' : 'VISUAL NOVEL';
+        this.title.textContent = settings.skin === 'mists' ? 'MISTS OF GOPŁO' : 'CHRONICLE';
         this.headerStatus.textContent = context.groupId ? 'GROUP SCENE' : 'CHRONICLE';
-        this.speakerName.textContent = part.speaker?.name || 'Narration';
+        // is_user describes the temporary speaking persona, not the stored
+        // message owner. This lets a persona passage inside an assistant reply
+        // receive the same CSS/Regex styling as an ordinary user message.
+        this.dialogue.setAttribute('is_user', String(part.speaker?.kind === 'user'));
+        this.dialogue.dataset.speaker = part.speaker?.name || settings.narratorName || 'Narrator';
+        this.dialogue.dataset.name = this.dialogue.dataset.speaker;
+        this.dialogue.setAttribute('is_system', String(Boolean(item.message?.is_system)));
+        this.speakerName.textContent = part.speaker?.name || settings.narratorName || 'Narrator';
+        this.speakerNameBlock.hidden = !settings.showSpeakerName;
         this.partLabel.textContent = `PART ${String(safePartCursor + 1).padStart(2, '0')}`;
-        this.root.dataset.speakerKind = part.speaker?.kind || 'character';
+        this.root.dataset.speakerKind = part.speaker?.kind || 'narrator';
+        this.applySpeakerColors(part, settings);
 
-        let html = '';
-        if (typeof context.messageFormatting === 'function') {
-            try {
-                html = formatPresentationPart(context, part, item.message);
-            } catch (error) {
-                console.warn('[Chronicle VN] SillyTavern messageFormatting failed; using plain text.', error);
-            }
-        }
-
-        this.dialogueText.replaceChildren();
-        if (html) {
-            this.dialogueText.innerHTML = html;
-        } else {
-            const fallback = createElement('div', 'cvn-plain-fallback');
-            fallback.textContent = part.text;
-            this.dialogueText.append(fallback);
-        }
+        this.dialogueText.replaceChildren(part.fragment.cloneNode(true));
+        this.dialogueText.classList.toggle('mes_text', Boolean(settings.useSTFormatting));
+        this.dialogueText.scrollTop = 0;
+        this.main.classList.toggle('is-narration', part.speaker?.kind === 'narrator');
 
         await this.renderCast(context, item.message, part, settings, sequence);
         if (sequence !== this.renderSequence) return;
@@ -296,7 +527,7 @@ export class VNRenderer {
         this.positionLabel.textContent = 'NO MESSAGES';
         this.speakerName.textContent = 'The chronicle is empty';
         this.partLabel.textContent = 'NO PART';
-        this.dialogueText.textContent = 'There are no visible messages in this chat yet.';
+        this.dialogueText.textContent = 'There are no visible messages in this chat yet. Write a message below to begin.';
         this.castLayer.replaceChildren();
         this.previousButton.disabled = true;
         this.previousMessageButton.disabled = true;
