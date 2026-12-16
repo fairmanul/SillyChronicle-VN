@@ -27,16 +27,17 @@ function parseFolderOverrides(value) {
 
 function getAvatarFallback(context, avatar) {
     if (!avatar || avatar === 'none') return '';
-    return context?.getThumbnailUrl?.('avatar', avatar) ?? '';
+    try {
+        return context?.getThumbnailUrl?.('avatar', avatar) ?? '';
+    } catch (error) {
+        console.debug('[Chronicle VN] Could not resolve character portrait:', avatar, error);
+        return '';
+    }
 }
 
 function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settings, context }) {
     const override = parseFolderOverrides(settings.characterFolderOverrides).get(normalize(name));
-    const folders = [
-        override,
-        ...spriteFolders,
-    ].filter(Boolean);
-
+    const folders = [override, ...spriteFolders].filter(Boolean);
     return {
         id,
         name: String(name ?? '').trim(),
@@ -48,8 +49,9 @@ function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settin
 }
 
 /**
- * Build the cast for the currently selected chat. Group members are mapped by
- * their avatar identifiers; character names are used for dialogue headings.
+ * Build the known speakers for the selected conversation.
+ * Group member records remain character cards; a virtual Narrator is only
+ * created when no matching card exists in the active cast.
  */
 export function buildSpeakerDirectory(context, message, settings) {
     const speakers = [];
@@ -74,9 +76,6 @@ export function buildSpeakerDirectory(context, message, settings) {
                 name: character.name,
                 kind: 'character',
                 avatar,
-                // In group chats, SillyTavern's standard expression system uses
-                // the avatar filename as a sprite-folder candidate. Display name
-                // is kept as a compatibility fallback and can be overridden.
                 spriteFolders: [withoutExtension(avatar), character.name],
                 settings,
                 context,
@@ -97,30 +96,14 @@ export function buildSpeakerDirectory(context, message, settings) {
         }
     }
 
-    // Register the active persona in every chat, not only user-authored
-    // messages. This lets a speaker heading such as "Manul:" inside a shared
-    // assistant response resolve to the user's actor and optional sprite pack.
     const personaName = String(context?.name1 || 'User').trim();
-    add(createSpeaker({
-        id: 'user',
-        name: personaName,
-        kind: 'user',
-        settings,
-        context,
-    }));
+    add(createSpeaker({ id: 'user', name: personaName, kind: 'user', settings, context }));
 
-    // Add the current message's speaker even if it is not in the active cast.
     const userMessage = Boolean(message?.is_user);
     const ownerName = userMessage ? (message?.name || personaName) : (message?.name || context?.name2 || 'Character');
     const ownerAvatar = message?.original_avatar || '';
     if (userMessage && normalize(ownerName) !== normalize(personaName)) {
-        add(createSpeaker({
-            id: `user-message:${ownerName}`,
-            name: ownerName,
-            kind: 'user',
-            settings,
-            context,
-        }));
+        add(createSpeaker({ id: `user-message:${ownerName}`, name: ownerName, kind: 'user', settings, context }));
     } else if (!userMessage && !speakers.some(item => normalize(item.name) === normalize(ownerName))) {
         add(createSpeaker({
             id: `message-owner:${ownerAvatar || ownerName}`,
@@ -133,8 +116,6 @@ export function buildSpeakerDirectory(context, message, settings) {
         }));
     }
 
-    // The configured Narrator label may refer to a real card in the current
-    // group. If it does, keep that card; otherwise create a narrator-only actor.
     const narratorName = String(settings.narratorName || 'Narrator').trim();
     if (narratorName && !speakers.some(item => normalize(item.name) === normalize(narratorName))) {
         add(createSpeaker({
@@ -164,7 +145,7 @@ export function buildSpeakerDirectory(context, message, settings) {
         : speakers.find(item => item.avatar && item.avatar === ownerAvatar)
             ?? speakers.find(item => normalize(item.name) === normalize(ownerName));
 
-    const fallback = messageSpeaker ?? createSpeaker({
+    const originalSpeaker = messageSpeaker ?? createSpeaker({
         id: userMessage ? 'user' : `message-owner:${ownerName}`,
         name: ownerName,
         kind: userMessage ? 'user' : 'character',
@@ -174,14 +155,51 @@ export function buildSpeakerDirectory(context, message, settings) {
         context,
     });
 
-    return { speakers: speakers.map(({ _key, ...speaker }) => speaker), originalSpeaker: fallback };
+    return { speakers: speakers.map(({ _key, ...speaker }) => speaker), originalSpeaker };
+}
+
+/**
+ * Return the cast to show behind a dialogue part. In group chats this includes
+ * companions even when they are not the active speaker. A virtual narrator or
+ * custom NPC appears when that speaker is actually speaking.
+ */
+export function buildVisibleCast(context, message, activeSpeaker, settings) {
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const activeId = activeSpeaker?.id;
+    const activeIsUser = activeSpeaker?.kind === 'user';
+
+    let cast = settings.showCompanions
+        ? speakers.filter(speaker => {
+            if (speaker.kind === 'user') return settings.showUserSprites;
+            if (speaker.kind === 'narrator' || speaker.id?.startsWith('extra:') || speaker.id?.startsWith('message-owner:')) {
+                return speaker.id === activeId;
+            }
+            return settings.showCharacterSprites;
+        })
+        : [activeSpeaker].filter(Boolean);
+
+    if (activeIsUser && !settings.showUserSprites) cast = [];
+    if (!cast.some(speaker => speaker.id === activeId) && activeSpeaker) {
+        if (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites) cast.unshift(activeSpeaker);
+    }
+
+    // Keep the active speaker visible even when the cast is capped.
+    const unique = [];
+    for (const speaker of cast) {
+        if (!speaker || unique.some(item => item.id === speaker.id)) continue;
+        unique.push(speaker);
+    }
+    const limit = Math.max(1, Number(settings.maxCastSprites) || 6);
+    const capped = unique.slice(0, limit);
+    if (activeSpeaker && !capped.some(speaker => speaker.id === activeId)) {
+        capped.splice(Math.max(0, capped.length - 1), 1, activeSpeaker);
+    }
+    return capped;
 }
 
 /** True for messages that should appear in the reader's history. */
 export function isNavigableMessage(message) {
     if (!message || typeof message.mes !== 'string' || !message.mes.trim()) return false;
-    // Exclude hidden/system control messages, but retain explicit narrator
-    // messages that use SillyTavern's narrator message type.
     if (message.is_system && message.extra?.type !== 'narrator') return false;
     if (message.extra?.is_hidden || message.extra?.hidden) return false;
     return true;

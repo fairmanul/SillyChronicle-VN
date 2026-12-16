@@ -1,172 +1,199 @@
 # Chronicle VN Reader
 
-A read-only visual-novel presentation layer for SillyTavern 1.19.1+. It displays existing chat messages as navigable VN pages without splitting, renaming, editing, reordering, or saving those messages.
+A non-destructive visual-novel reader for SillyTavern 1.19.1+. It presents the existing chat as VN scenes without rewriting, splitting, renaming, reordering, or saving chat messages.
 
-## What it does
+## What this build supports
 
-- Opens a VN reader over the existing `#chat` area. The regular chat DOM is hidden while the reader is open and restored when it closes.
-- Treats one SillyTavern chat entry as one message and parses known speaker headings inside that message into temporary presentation parts.
-- Displays both counters: `PART n / total parts in this message` and `MESSAGE n / total visible messages in this chat`.
-- Navigates within a message first, then moves to the previous/next message. Dedicated buttons jump directly between messages.
-- Supports group companions by resolving active group members from SillyTavern's character list.
-- Supports a Narrator label, custom speaker labels, and sprite-folder overrides.
-- Supports optional user persona sprites with an independent on/off setting.
-- Reads sprite paths through SillyTavern's `/api/sprites/get` endpoint. It does not upload, rename, or move sprite files.
-- Uses SillyTavern's own `messageFormatting()` function for Markdown and configured regex processing when available.
-- Includes a Mists of Gopło skin that inherits the palette and font variables from the supplied SillyTavern themes.
+- One stored SillyTavern message can be displayed as several temporary speaker-labelled parts.
+- Counters show both `PART n / total parts in this message` and `MESSAGE n / total visible messages in this chat`.
+- Navigation works between parts and between whole chat messages.
+- Group companions, a Narrator character card, a virtual Narrator, additional NPC labels, and the user persona can have their own sprites/cards.
+- User sprites have an independent on/off switch.
+- Sprite expressions work with a single file per expression or with numbered variants. `admiration.png` works without any multiple-sprite mode; `admiration-0.png` is an optional variant, not a requirement.
+- Missing expressions fall back through the configured default expression, `neutral`, `joy`, any available sprite, and finally the character-card portrait. If no image exists, an initials card remains visible rather than removing the actor.
+- Multiple presentation layouts and Prome-inspired visual controls for focus, tint, filters, shadows, scale, transitions and letterboxing.
 
-## Non-destructive design
+## Presentation layouts
 
-Chronicle VN does **not**:
+**Stage** places character sprites over the current SillyTavern scene/background, with the dialogue panel along the bottom.
 
-- modify `context.chat` or any message object's `mes`, `name`, `extra`, `swipes`, `original_avatar`, or `force_avatar` properties;
-- create new chat messages or delete any messages;
-- rewrite the chat JSONL file;
-- change the selected character, group, or persona;
-- invoke an LLM or make additional generation requests.
+**Cast & Dialogue** places a dedicated actor/card rail on the left and the dialogue on the right. It is useful for Narrator cards and group casts.
 
-The parser returns temporary presentation objects only. When the reader closes, the original chat interface becomes visible again.
+**Chat-like** keeps a familiar dialogue panel and places a smaller sprite strip above it.
 
-## Install
+**Fullscreen** expands the Stage layout to the whole viewport. Escape closes the reader and restores the normal chat.
 
-1. Copy the `Chronicle-VN` folder into your SillyTavern user extension directory:
+## Example: one LLM response, several visible parts
 
-   `SillyTavern/data/<user-handle>/extensions/Chronicle-VN/`
-
-2. Restart SillyTavern or refresh the browser.
-3. Open **Extensions → Chronicle VN Reader**.
-4. Press **Open VN Reader**.
-
-You can also install the folder as a local extension using SillyTavern's extension manager if your setup supports local paths.
-
-## Speaker formatting
-
-The reader recognises headings at the start of a line when the label matches a known speaker in the current chat:
+Assume the active group contains character cards named `Yar`, `Yaroslava`, and `Narrator`. The following is **one message in SillyTavern**, not three messages:
 
 ```text
 Narrator:
-A cold wind moves through the reeds.
+The fog gathers over Lake Gopło. Beyond the palisade, a horn sounds once.
 
 Yar:
-The gate is still open.
+<img="{{char}}_admiration">
+You heard it too? I thought the watch had abandoned the northern bank.
 
 Yaroslava:
-Then we have not yet been discovered.
+<img="{{char}}_anger-0">
+They have not abandoned it. Someone wants us looking in the wrong direction.
+
+Manul:
+<img="{{user}}_neutral">
+Then we should find out who benefits from that.
 ```
 
-It also accepts Markdown-bold and bracketed labels:
+In the reader, this becomes four temporary pages:
+
+1. **Narrator** — the opening narration.
+2. **Yar** — uses the `admiration` sprite.
+3. **Yaroslava** — prefers the `anger-0` variant.
+4. **Manul** — uses the user persona's `neutral` sprite, only when **Show user persona sprites** is enabled.
+
+The message counter remains the same for all four pages, while the part counter changes from `PART 1 / 4` to `PART 4 / 4`. The chat still contains exactly one message. The reader does not call the LLM again.
+
+A simpler single-expression sprite is sufficient:
 
 ```text
+<img="{{char}}_admiration">
+```
+
+The reader will resolve it to `admiration.png`. It does **not** require `admiration-0.png`, `admiration-1.png`, or SillyTavern's multiple-sprite display option to be enabled.
+
+## Speaker formatting
+
+Speaker headings must start a line and match a known speaker in the current chat. Supported forms include:
+
+```text
+Narrator:
+The hall is silent.
+
 **Yar:** We should leave before dawn.
-[Narrator]: The hall falls silent.
+
+[Yaroslava]: Then take the eastern path.
 ```
 
-Known names come from the active group members, the current character, the current persona, the configured Narrator label, and the additional speaker labels in settings. Unknown labels are treated as ordinary text. Text before the first recognised label belongs to the message's original speaker. Consecutive passages by the same speaker are merged into one part.
+Known names are collected from the current character or active group, the user persona, the configured Narrator label, and **Additional speaker labels**. If a real Narrator character card is a group member, that card is used. Otherwise, Chronicle creates a virtual Narrator presentation actor using the configured sprite folder. Unknown labels remain part of the original passage instead of being guessed as speakers.
 
-## Sprite folders and markers
-
-SillyTavern's Character Expressions sprite folders are used. A sprite folder is queried using `/api/sprites/get?name=<folder>` and the resulting image path is used directly.
-
-By default, the reader looks for files like:
-
-```text
-emotion-0.png
-emotion-1.png
-emotion-2.png
-```
-
-inside the selected speaker's sprite folder. It also recognises `_` and `.` separators. The default index is configurable.
-
-A message can explicitly select an emotion with a presentation marker:
-
-```text
-<img="{{char}}_emotion-1">
-Yar:
-I have no intention of surrendering.
-```
-
-For user messages, enable **Show user persona sprites** and use:
-
-```text
-<img="{{user}}_emotion-2">
-I am not convinced.
-```
-
-Markers are removed from the VN display copy only. The stored message remains untouched. The user sprite folder is configurable. It should name a sprite folder available through SillyTavern's sprite API, usually a folder under `data/<user-handle>/characters/`.
-
-### Narrator cards
-
-If a real character card named Narrator is in the active group, it is treated as a normal character speaker and its avatar/sprite-folder candidates are used. Otherwise, the configured Narrator label creates a narrator-only speaker. Set **Narrator sprite folder** to the folder containing its sprite files.
-
-### Sprite-folder overrides
-
-For a speaker whose character-card filename and display name do not match the sprite folder, use one mapping per line:
+Set **Character sprite-folder overrides** one mapping per line when the sprite folder name differs from the card name:
 
 ```text
 Yar = Yar_Sprites
 Narrator = Narrator_Sprites
 ```
 
-The value should identify a sprite folder exposed by SillyTavern's sprite-list API.
+## Sprite lookup and fallback rules
+
+The extension reads SillyTavern's `/api/sprites/get?name=<folder>` endpoint. It does not upload, rename, move, or delete sprites.
+
+The SillyTavern endpoint groups files by the expression label. For example, `admiration.png`, `admiration-0.png`, and `admiration.expressive.png` are returned under the `admiration` label. Chronicle matches that label first and uses the filename only to choose a requested numeric variant. This is why a base `admiration.png` works independently of multiple-sprite settings.
+
+Resolution order for a character:
+
+1. The requested expression and requested numeric variant, if any.
+2. Another file for the same expression, including its base file.
+3. The configured default expression.
+4. `neutral`, then `joy`.
+5. Any available sprite, when **Use any available sprite as a last fallback** is enabled.
+6. The character-card portrait, when **Use character-card portrait when no sprite is available** is enabled.
+7. An initials card if no usable image exists.
+
+User persona resolution is similar, but uses the independently configured user sprite folder and the **Show user persona sprites** toggle. The folder can be entered manually; it is generally a sprite folder under the current SillyTavern user's `characters` directory.
+
+Supported marker forms:
+
+```html
+<img="{{char}}_admiration">
+<img="{{char}}_admiration-0">
+<img="{{user}}_neutral">
+<img="Yaroslava_anger-1">
+```
+
+Markers are removed only from the temporary VN presentation text. The source chat message is not changed. The marker tag is not intended as a general HTML image embed.
+
+## Visual controls
+
+- **Focus active speaker:** dims companion sprites while highlighting the speaker.
+- **Inactive sprite brightness:** adjusts how strongly companions are dimmed.
+- **Sprite scale:** changes sprite size.
+- **World tint:** applies a selectable colour and strength to the scene, plus brightness, contrast, saturation, sepia, hue and blur controls.
+- **Character tint/filter:** controls character brightness, saturation, sepia, hue and contrast.
+- **Shadow:** controls horizontal/vertical offsets, blur radius and opacity.
+- **Letterbox:** adds adjustable cinematic bars.
+- **Transition speed:** controls sprite and focus transitions.
+
+The **Mists of Gopło** skin uses SillyTavern's current SmartTheme palette variables and the font variables used by the supplied Light/Dark themes. Install and select either supplied theme in SillyTavern separately; Chronicle does not overwrite theme settings or bundle the full theme files.
+
+## Non-destructive design
+
+Chronicle VN does **not**:
+
+- modify `context.chat` or a message object's `mes`, `name`, `extra`, `swipes`, `original_avatar`, or `force_avatar` properties;
+- create, delete, split, rename, or reorder chat messages;
+- rewrite chat JSONL history;
+- change the selected character, group, or persona;
+- invoke an LLM or send additional generation requests.
+
+Speaker parts exist only as ephemeral renderer data. The normal chat DOM remains present and is hidden visually while the reader is active. Closing the reader restores the normal chat view.
+
+## Install
+
+1. Extract the ZIP archive.
+2. Copy the `Chronicle-VN` folder to:
+
+   `SillyTavern/data/<user-handle>/extensions/Chronicle-VN/`
+
+3. Restart SillyTavern or refresh the browser.
+4. Open **Extensions → Chronicle VN Reader** and expand its settings.
+5. Choose a presentation layout, enable **Show user persona sprites** if needed, and press **Open VN Reader**.
 
 ## Navigation
 
-- `‹` / `›`: previous or next part; crossing the end of a message advances to the adjacent message.
-- `⇤` / `⇥`: jump directly to the previous or next message.
-- Left / Right arrow keys: previous / next part.
+- `‹` / `›`: previous or next part; moving past the final part advances to the next message.
+- `⇤` / `⇥`: jump directly between messages.
+- Left / Right arrows: previous / next part.
 - Space: next part.
 - Escape: close the reader.
 
-Keyboard navigation ignores focused text inputs, textareas, selects, and editable regions.
+Keyboard controls ignore focused text fields and editable elements.
 
-## Development checks
-
-The parser regression tests run without external dependencies:
+## Development and tests
 
 ```bash
 npm test
 ```
 
-The first release includes tests for speaker splitting, ambiguous labels, emotion-token extraction, punctuation in speaker names, unrelated image preservation, and non-mutation of frozen message objects.
+Tests cover heading parsing, ambiguous names, single-expression sprite lookup, numeric sprite variants, fallback behavior, user markers, non-mutation of frozen source messages, and the transient formatter ID used to avoid SillyTavern's message-zero write-back behavior.
 
 ## Architecture
 
 ```text
 index.js                 Extension entry point
 src/
-  app.js                 SillyTavern events, settings, lifecycle, navigation state
-  config.js              Settings defaults, loading and persistence
+  app.js                 SillyTavern events, settings and navigation state
+  config.js              Defaults, validation and persistence
   parser.js              Pure speaker-heading and sprite-marker parser
-  speakers.js            Current-chat speaker registry and message filtering
-  sprites.js             Read-only sprite API and path resolver
-  renderer.js            VN overlay, counters, dialogue, stage and timeline
-style.css                Scoped overlay styles and Mists of Gopło skin
-tests/
-  parser.test.mjs        Parser regression tests
+  speakers.js            Current-chat cast and portrait fallbacks
+  sprites.js             Read-only sprite API and expression resolver
+  renderer.js            VN overlay, layouts, counters and dialogue rendering
+style.css                Scoped layouts, effects and Mists skin
+ tests/
+  parser.test.mjs        Parser and message immutability tests
+  sprites.test.mjs       Sprite expression and fallback tests
 ```
-
-The parsing module is intentionally independent from the SillyTavern context so it can be unit-tested. The renderer reads chat data and builds an ephemeral view model. The app module owns state and event subscriptions.
 
 ## Compatibility notes
 
 - Target: SillyTavern 1.19.1 and newer.
-- Uses `getContext()`, `eventSource`, `eventTypes`, `messageFormatting()`, `chat`, and the `/api/sprites/get` endpoint available in the target release.
-- Does not depend on Prome VN or Silly Teyvat being installed.
-- This extension does not perform group-reply splitting and therefore does not disable SillyTavern group trimming. It displays whatever text SillyTavern has actually stored in the message. If group trimming has already removed sections from a generated reply, the missing text cannot be reconstructed by a read-only renderer.
+- Uses `getContext()`, `context.chat`, `context.messageFormatting()`, SillyTavern event types and `/api/sprites/get`.
+- It does not require Prome VN or Silly Teyvat to be installed.
+- Chronicle does not perform group-reply trimming or repair. It displays the text SillyTavern stored. If group trimming removed a speaker's text before the message was stored, a read-only display extension cannot reconstruct it.
+- The message counter includes visible chat entries. Empty entries, hidden entries and system/control messages are excluded.
 
-## Reference projects
-
-The design takes inspiration from the Teyvat project's speaker-labelled reply presentation and the Prome project's stage/sprite experience. No message-splitting or message-mutation code is copied into this extension.
+## References
 
 - https://github.com/noetypes/silly-teyvat-dist
 - https://github.com/Bronya-Rand/Prome-VN-Extension
 - https://docs.sillytavern.app/for-contributors/writing-extensions/
 - https://docs.sillytavern.app/extensions/expression-images/
-
-## Known first-release limitations
-
-- This release reads existing message text; it does not repair group-trimming losses.
-- It currently displays one active speaker sprite per visible part, not a multi-character layered cast stage.
-- It does not yet provide background, music, ambient audio, or waypoint-map controls.
-- Messages are navigated in chronological chat-array order. SillyTavern system/control messages and empty entries are omitted from the VN message counter.
-- For safe handling of a nonstandard sprite naming scheme, configure the sprite folder to contain files named `emotion-<index>.<extension>`.

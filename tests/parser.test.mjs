@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSpeakerParts, extractSpriteMarker, buildPresentationParts } from '../src/parser.js';
+import { formatPresentationPart } from '../src/renderer.js';
 
 const yar = { id: 'yar', name: 'Yar', kind: 'character' };
 const yara = { id: 'yara', name: 'Yaroslava', kind: 'character' };
@@ -73,7 +74,7 @@ test('escapes punctuation in speaker names', () => {
 test('builds temporary presentation parts without mutating a frozen chat message', () => {
     const source = 'Narrator:\nThe lake is silent.\n\nYar:\nKeep your voice low.';
     const message = Object.freeze({ mes: source, name: 'Yar', is_user: false });
-    const settings = Object.freeze({ defaultEmotionIndex: 0 });
+    const settings = Object.freeze({ defaultExpression: 'neutral' });
 
     const parts = buildPresentationParts(message, 7, yar, speakers, settings);
 
@@ -103,4 +104,82 @@ test('preserves unrelated image tags in the presentation text', () => {
     const result = extractSpriteMarker(source, yar, 0);
     assert.equal(result.markerFound, false);
     assert.equal(result.text, source);
+});
+
+
+test('supports a single expression marker without a numeric multiple-sprite suffix', () => {
+    const source = '<img="{{char}}_admiration">I did not expect that.';
+    const result = extractSpriteMarker(source, yar, 'neutral');
+    assert.equal(result.markerFound, true);
+    assert.equal(result.expressionName, 'admiration');
+    assert.equal(result.variantIndex, null);
+    assert.equal(result.text, 'I did not expect that.');
+});
+
+test('treats the numeric suffix as an optional variant of the expression', () => {
+    const result = extractSpriteMarker('<img="{{char}}_admiration-0">That is unexpected.', yar, 'neutral');
+    assert.equal(result.expressionName, 'admiration');
+    assert.equal(result.variantIndex, 0);
+    assert.equal(result.text, 'That is unexpected.');
+});
+
+
+test('formats a VN part as transient content, never as chat message zero', () => {
+    const firstMessage = { mes: 'The original first message.' };
+    const context = {
+        chat: [firstMessage],
+        messageFormatting(text, name, isSystem, isUser, messageId) {
+            assert.equal(messageId, -1);
+            if (messageId === 0) this.chat[0].mes = 'mutated';
+            return text;
+        },
+    };
+    const part = { text: 'The temporary VN passage.', speaker: yar };
+
+    const result = formatPresentationPart(context, part, { name: 'Yar', is_user: false });
+    assert.equal(result, 'The temporary VN passage.');
+    assert.equal(firstMessage.mes, 'The original first message.');
+});
+
+
+test('parses the documented single-message group conversation into four VN parts', () => {
+    const manul = { id: 'user', name: 'Manul', kind: 'user' };
+    const cast = [narrator, yar, yara, manul];
+    const source = [
+        'Narrator:',
+        'The fog gathers over Lake Gopło. Beyond the palisade, a horn sounds once.',
+        '',
+        'Yar:',
+        '<img="{{char}}_admiration">',
+        'You heard it too? I thought the watch had abandoned the northern bank.',
+        '',
+        'Yaroslava:',
+        '<img="{{char}}_anger-0">',
+        'They have not abandoned it. Someone wants us looking in the wrong direction.',
+        '',
+        'Manul:',
+        '<img="{{user}}_neutral">',
+        'Then we should find out who benefits from that.',
+    ].join('\n');
+    const message = Object.freeze({ mes: source, name: 'Yar', is_user: false });
+    const parts = buildPresentationParts(message, 0, yar, cast, { defaultExpression: 'neutral' });
+
+    assert.equal(parts.length, 4);
+    assert.deepEqual(parts.map(part => part.speaker.name), ['Narrator', 'Yar', 'Yaroslava', 'Manul']);
+    assert.deepEqual(parts.map(part => part.expressionName), ['neutral', 'admiration', 'anger', 'neutral']);
+    assert.deepEqual(parts.map(part => part.variantIndex), [null, null, 0, null]);
+    assert.equal(parts[1].text.startsWith('You heard it too?'), true);
+    assert.equal(parts[2].text.startsWith('They have not abandoned it.'), true);
+    assert.equal(parts[3].text.startsWith('Then we should find out'), true);
+    assert.equal(message.mes, source);
+});
+
+
+test('matches named speaker markers when the character name contains underscores', () => {
+    const speaker = { id: 'yar-one', name: 'Yar_One', kind: 'character' };
+    const result = extractSpriteMarker('<img="Yar_One_admiration-2">Stay close.', speaker, 'neutral');
+    assert.equal(result.markerFound, true);
+    assert.equal(result.expressionName, 'admiration');
+    assert.equal(result.variantIndex, 2);
+    assert.equal(result.text, 'Stay close.');
 });

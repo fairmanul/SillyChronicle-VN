@@ -1,13 +1,6 @@
 /**
- * Parse speaker-labelled passages without modifying the original message.
- *
- * Supported examples:
- *   Narrator: A cold wind crosses the lake.
- *   **Yar:** The gate is still open.
- *   [Yaroslava]: I know.
- *
- * Only known speaker names are considered headings. This avoids splitting
- * ordinary prose such as "He said: ..." or "North: ..." by accident.
+ * Read-only parser for multi-speaker passages and sprite markers.
+ * The original chat message is never changed; all results are presentation data.
  */
 
 const WRAP = '(?:\\*\\*|__|\\*|_)?';
@@ -27,17 +20,11 @@ function buildSpeakerLabels(speakers) {
     for (const speaker of speakers) {
         const key = normalizeName(speaker.name);
         if (!key) continue;
-        if (exact.has(key) && exact.get(key).id !== speaker.id) {
-            ambiguous.add(key);
-        } else {
-            exact.set(key, speaker);
-        }
+        if (exact.has(key) && exact.get(key).id !== speaker.id) ambiguous.add(key);
+        else exact.set(key, speaker);
     }
-
     for (const key of ambiguous) exact.delete(key);
 
-    // Unique first/last-name fragments are accepted, but shared fragments are
-    // deliberately ignored (e.g. two people surnamed "Piast").
     const fragments = new Map();
     for (const speaker of speakers) {
         const words = [...new Set(String(speaker.name ?? '').split(/\s+/).filter(Boolean))];
@@ -49,20 +36,15 @@ function buildSpeakerLabels(speakers) {
             fragments.set(key, list);
         }
     }
-
     for (const [key, candidates] of fragments) {
         if (candidates.length === 1 && !exact.has(key)) exact.set(key, candidates[0]);
     }
-
     return exact;
 }
 
 function makeHeadingRegex(labels) {
     const names = [...labels.keys()].sort((a, b) => b.length - a.length).map(escapeRegex);
     if (!names.length) return null;
-
-    // Mirrors the tolerant heading syntax used in VN/group-roleplay prompts:
-    // plain names, Markdown-bold names, and [bracketed] names are accepted.
     return new RegExp(
         `(^|\\n)[ \\t]*(${WRAP})[\\[(]?(${names.join('|')})[\\])]?(?:\\2[ \\t]*[:：]|[ \\t]*[:：]\\2?)[ \\t]*`,
         'giu',
@@ -72,20 +54,11 @@ function makeHeadingRegex(labels) {
 function appendPart(parts, speaker, body) {
     const text = String(body ?? '').trim();
     if (!text) return;
-
     const previous = parts.at(-1);
-    if (previous && previous.speaker.id === speaker.id) {
-        previous.text += `\n\n${text}`;
-        return;
-    }
-
-    parts.push({ speaker, text });
+    if (previous && previous.speaker.id === speaker.id) previous.text += `\n\n${text}`;
+    else parts.push({ speaker, text });
 }
 
-/**
- * Parse a message into presentation parts. The returned objects are new data;
- * the supplied message and its `mes` field are never mutated.
- */
 export function parseSpeakerParts(sourceText, originalSpeaker, speakers) {
     const source = String(sourceText ?? '');
     if (!source.trim()) return [];
@@ -104,67 +77,88 @@ export function parseSpeakerParts(sourceText, originalSpeaker, speakers) {
 
     const parts = [];
     appendPart(parts, originalSpeaker, source.slice(0, marks[0].index));
-
     for (let index = 0; index < marks.length; index++) {
         const mark = marks[index];
-        const nextMark = marks[index + 1];
-        appendPart(parts, mark.speaker, source.slice(mark.end, nextMark?.index ?? source.length));
+        appendPart(parts, mark.speaker, source.slice(mark.end, marks[index + 1]?.index ?? source.length));
     }
-
     return parts.length ? parts : [{ speaker: originalSpeaker, text: source.trim() }];
 }
 
 const TOKEN_TAG_PATTERN = /<img\s*(?:=\s*|\s+src\s*=\s*)["']?([^"'\s>]+)["']?[^>]*>/gi;
-const TOKEN_PATTERN = /^(\{\{\s*(char|user)\s*\}\}|(.+?))_emotion-(\d+)$/i;
 
 /**
- * Extracts the optional sprite marker from a passage and removes only markers
- * understood by this extension from the presentation copy. Real image tags and
- * all other message content are left alone.
+ * Recognized markers:
+ *   <img="{{char}}_admiration">
+ *   <img="{{char}}_admiration-0">
+ *   <img="{{user}}_sadness">
+ *   <img="Yaroslava_neutral">
+ *
+ * The final -N is an optional sprite variant selector, not an expression index.
+ * This matches SillyTavern's label.png, label-1.png, label.variant.png model.
  */
-export function extractSpriteMarker(text, currentSpeaker, defaultIndex = 0) {
-    let spriteIndex = Number.isFinite(Number(defaultIndex)) ? Number(defaultIndex) : 0;
+export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'neutral') {
+    let expressionName = String(defaultExpression || 'neutral').trim().toLowerCase();
+    let variantIndex = null;
     let markerFound = false;
     const speakerKey = normalizeName(currentSpeaker?.name);
     const isUser = currentSpeaker?.kind === 'user';
 
     const cleanText = String(text ?? '').replace(TOKEN_TAG_PATTERN, (tag, token) => {
-        const match = String(token).match(TOKEN_PATTERN);
-        if (!match) return tag;
+        const tokenText = String(token);
+        const lowerToken = tokenText.toLocaleLowerCase();
+        let expression = '';
+        let belongsToSpeaker = false;
 
-        // The second capture is populated only for the {{char}} / {{user}}
-        // aliases. Do not infer the alias from a speaker name: names such as
-        // "Charlemagne" and "Usera" are valid custom speaker identifiers.
-        const variableScope = normalizeName(match[2]);
-        const namedScope = normalizeName(match[3]);
-        const index = Number.parseInt(match[4], 10);
-        const belongsToSpeaker = variableScope === 'char'
-            ? !isUser
-            : variableScope === 'user'
-                ? isUser
-                : namedScope === speakerKey;
-
-        if (belongsToSpeaker && Number.isFinite(index)) {
-            spriteIndex = Math.min(99, Math.max(0, index));
-            markerFound = true;
-            return '';
+        const charPrefix = lowerToken.match(/^\{\{\s*char\s*\}\}_(.+)$/i);
+        const userPrefix = lowerToken.match(/^\{\{\s*user\s*\}\}_(.+)$/i);
+        if (charPrefix) {
+            expression = charPrefix[1];
+            belongsToSpeaker = !isUser;
+        } else if (userPrefix) {
+            expression = userPrefix[1];
+            belongsToSpeaker = isUser;
+        } else if (speakerKey && lowerToken.startsWith(`${speakerKey}_`)) {
+            expression = tokenText.slice(speakerKey.length + 1);
+            belongsToSpeaker = true;
         }
-        return tag;
+        if (!belongsToSpeaker) return tag;
+
+        let label = String(expression || '').toLowerCase();
+        let nextVariant = null;
+        const variantMatch = label.match(/^(.+)-(\d+)$/);
+        if (variantMatch) {
+            label = variantMatch[1];
+            nextVariant = Number.parseInt(variantMatch[2], 10);
+        }
+        if (!/^[a-z0-9_]+$/.test(label)) return tag;
+
+        expressionName = label;
+        variantIndex = nextVariant;
+        markerFound = true;
+        return '';
     });
 
-    return { text: cleanText, spriteIndex, markerFound };
+    return {
+        text: cleanText.trim(),
+        expressionName,
+        variantIndex,
+        // Compatibility alias for the old numbered emotion marker.
+        spriteIndex: variantIndex ?? 0,
+        markerFound,
+    };
 }
 
-/** Build one page per message part, retaining source message indices. */
 export function buildPresentationParts(message, messageIndex, originalSpeaker, speakers, settings) {
     const parsed = parseSpeakerParts(message?.mes ?? '', originalSpeaker, speakers);
     return parsed.map((part, partIndex) => {
-        const marker = extractSpriteMarker(part.text, part.speaker, settings.defaultEmotionIndex);
+        const marker = extractSpriteMarker(part.text, part.speaker, settings.defaultExpression);
         return {
             messageIndex,
             partIndex,
             speaker: part.speaker,
             text: marker.text,
+            expressionName: marker.expressionName,
+            variantIndex: marker.variantIndex,
             spriteIndex: marker.spriteIndex,
             markerFound: marker.markerFound,
         };
