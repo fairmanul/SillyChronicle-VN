@@ -44,6 +44,20 @@ function getAvatarFallback(context, avatar) {
     }
 }
 
+function getUserAvatarFallback(context) {
+    if (typeof document === 'undefined') return '';
+    try {
+        const selected = document.querySelector('#user_avatar_block .avatar-container.selected');
+        const avatarId = selected?.getAttribute('data-avatar-id') || '';
+        if (avatarId) return context?.getThumbnailUrl?.('persona', avatarId) ?? '';
+        const nativeUserImage = document.querySelector('#chat .mes[is_user="true"] .avatar img');
+        return nativeUserImage?.currentSrc || nativeUserImage?.src || '';
+    } catch (error) {
+        console.debug('[Chronicle VN] Could not resolve the active persona portrait.', error);
+        return '';
+    }
+}
+
 function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settings, context }) {
     const customOverride = parseFolderOverrides(settings.characterFolderOverrides).get(normalize(name));
     const nativeOverride = kind === 'character' ? getNativeExpressionOverride(context, avatar) : '';
@@ -57,7 +71,7 @@ function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settin
         kind,
         avatar,
         spriteFolders: [...new Set(folders)],
-        avatarFallback: kind === 'user' || kind === 'narrator' ? '' : getAvatarFallback(context, avatar),
+        avatarFallback: kind === 'user' ? getUserAvatarFallback(context) : (kind === 'narrator' ? '' : getAvatarFallback(context, avatar)),
     };
 }
 
@@ -269,12 +283,14 @@ export function buildSpeakerDirectory(context, message, settings) {
     // Disabled members remain disabled unless a user deliberately labels them
     // as an external guest (not possible when the same avatar belongs to group).
     for (const headingName of extractSpeakerHeadingNames(message?.mes)) {
-        if (normalize(headingName) === normalize(narratorName)
-            || normalize(headingName) === normalize(personaName)
-            || speakers.some(item => normalize(item.name) === normalize(headingName))) continue;
+        if (normalize(headingName) === normalize(narratorName)) continue;
+        const existingCharacter = speakers.find(item => item.kind === 'character' && normalize(item.name) === normalize(headingName));
+        if (existingCharacter) continue;
         const card = cardByName(context, headingName, ownerAvatar);
         if (!card) continue;
         if (group && group.members?.includes(card.avatar) && disabledMembers.has(card.avatar)) continue;
+        // The card and user persona are allowed to share a visible name. Their
+        // IDs/kinds stay distinct, so the renderer can choose the right portrait.
         add(makeCardSpeaker(context, card, settings));
     }
 

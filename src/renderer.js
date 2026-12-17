@@ -5,6 +5,8 @@ import { splitSpeechText, dialoguePresentation, asteriskThoughtSpans, resolveAst
 import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot, createCustomBackdropSnapshot } from './scene-background.js';
 import { QuickReplyBarDock } from './quick-replies.js';
 import { getNvlTranscriptParts } from './nvl.js';
+import { resolveSpeakerScale } from './sprite-settings.js';
+import { extractPartSfx } from './audio.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
@@ -436,6 +438,11 @@ export class VNRenderer {
         this.lastStageSpeakerId = null;
         this.quickReplyDock = null;
         this.lastAppearanceSettings = null;
+        this.expressionClassifier = null;
+        this.expressionClassifierUnavailable = false;
+        this.expressionCache = new Map();
+        this.partSfxAudio = null;
+        this.lastPartSfxToken = '';
     }
 
     mount() {
@@ -707,6 +714,8 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-ui-chat-font', inheritTheme ? 'var(--chatFont, Georgia, serif)' : settings.uiChatFontFamily);
         this.root.style.setProperty('--cvn-ui-heading-font', inheritTheme ? 'var(--headingFont, Georgia, serif)' : settings.uiHeadingFontFamily);
         this.root.style.setProperty('--cvn-sprite-scale', String(settings.spriteScale / 100));
+        this.root.style.setProperty('--cvn-sprite-max-height', `${settings.spriteMaxHeight}%`);
+        this.root.dataset.userPortrait = settings.userPortraitMode || 'full';
         this.root.style.setProperty('--cvn-sprite-fit', settings.spriteFit || 'contain');
         this.root.style.setProperty('--cvn-sprite-anchor', settings.spriteAnchor || 'bottom');
         this.root.dataset.spriteFit = settings.spriteFit || 'contain';
@@ -795,6 +804,8 @@ export class VNRenderer {
         };
         for (const actor of visibleActors) {
             const nodes = makeActorCard(actor.speaker);
+            const localScale = resolveSpeakerScale(settings.spriteScaleOverrides, actor.speaker.name, settings.spriteScale / 100);
+            nodes.card.style.setProperty('--cvn-local-sprite-scale', String(localScale));
             nodes.card.classList.toggle('is-speaking', actor.isActive);
             nodes.card.classList.toggle('is-companion', !actor.isActive);
             nodes.card.classList.toggle('is-user-sprite', actor.speaker.kind === 'user');
@@ -882,8 +893,15 @@ export class VNRenderer {
             ? { speaker: originalSpeaker, expressionName: settings.defaultExpression || 'neutral', variantIndex: null }
             : null;
 
-        for (const section of sections) {
+        for (const originalSection of sections) {
+            let section = originalSection;
+            const extractedSfx = extractPartSfx(section.text);
+            if (extractedSfx.text !== section.text) section = { ...section, text: extractedSfx.text };
+            const requiresExpressionClassification = !section.expressionName
+                && settings.useExpressionsClassifier
+                && (section.speaker?.kind === 'character' || (section.speaker?.kind === 'user' && settings.showUserSprites));
             const fragments = this.formatSpeakerPage(context, section, item.message, settings);
+            let pendingSfx = extractedSfx.audioUrl;
             for (const sourceFragment of fragments) {
                 const pageText = sourceFragment.textContent || '';
                 if (!pageText.trim() && !sourceFragment.querySelector?.('img,video,audio,iframe')) continue;
@@ -942,11 +960,68 @@ export class VNRenderer {
                         fragment,
                         text: piece.text,
                         pageIndex: pages.length,
+                        sfxUrl: pendingSfx,
+                        requiresExpressionClassification,
+                        expressionText: section.text,
+                        expressionSpeaker: section.speaker,
                     });
+                    pendingSfx = '';
                 }
             }
         }
         return pages;
+    }
+
+    async classifySpeakerExpression(item, section) {
+        const source = String(section?.text ?? '').trim();
+        if (!source) return '';
+        const cacheKey = `${item.chatIndex}:${section.speaker?.id || section.speaker?.name}:${source}`;
+        if (this.expressionCache.has(cacheKey)) return this.expressionCache.get(cacheKey);
+        if (this.expressionClassifierUnavailable) return '';
+        try {
+            if (!this.expressionClassifier) {
+                // SillyTavern currently exports getExpressionLabel from its
+                // Expressions module. This is an internal module path, not a
+                // guaranteed public extension API, so the feature is opt-in.
+                const module = await import('/scripts/extensions/expressions/index.js');
+                this.expressionClassifier = typeof module.getExpressionLabel === 'function'
+                    ? module.getExpressionLabel
+                    : null;
+                if (!this.expressionClassifier) this.expressionClassifierUnavailable = true;
+            }
+            if (!this.expressionClassifier) return '';
+            const label = String(await this.expressionClassifier(source) ?? '').trim().toLowerCase();
+            const safeLabel = /^[a-z0-9_]+$/.test(label) && label.length <= 40 ? label : '';
+            this.expressionCache.set(cacheKey, safeLabel);
+            if (this.expressionCache.size > 100) this.expressionCache.delete(this.expressionCache.keys().next().value);
+            return safeLabel;
+        } catch (error) {
+            this.expressionClassifierUnavailable = true;
+            console.warn('[Chronicle VN] SillyTavern Expressions classifier is unavailable; using the default expression.', error);
+            return '';
+        }
+    }
+
+    playPartSfx(part, item, settings) {
+        if (!settings.partSfxEnabled || !part?.sfxUrl) {
+            this.lastPartSfxToken = '';
+            return;
+        }
+        const token = `${item.chatIndex}:${part.pageIndex}:${part.sfxUrl}`;
+        if (token === this.lastPartSfxToken) return;
+        this.lastPartSfxToken = token;
+        try {
+            if (typeof Audio === 'undefined') return;
+            if (!this.partSfxAudio) this.partSfxAudio = new Audio();
+            this.partSfxAudio.pause();
+            this.partSfxAudio.currentTime = 0;
+            this.partSfxAudio.src = part.sfxUrl;
+            this.partSfxAudio.volume = Math.max(0, Math.min(1, Number(settings.partSfxVolume ?? 80) / 100));
+            const playback = this.partSfxAudio.play();
+            playback?.catch(error => console.debug('[Chronicle VN] Part SFX playback was blocked or failed.', error));
+        } catch (error) {
+            console.debug('[Chronicle VN] Could not play part SFX.', error);
+        }
     }
 
     renderNvlTranscript(parts, currentIndex, settings) {
@@ -1020,7 +1095,19 @@ export class VNRenderer {
 
         const safePartCursor = Math.max(0, Math.min(partCursor, parts.length - 1));
         const part = parts[safePartCursor];
+        if (part.requiresExpressionClassification) {
+            const classified = await this.classifySpeakerExpression(item, {
+                speaker: part.expressionSpeaker,
+                text: part.expressionText,
+            });
+            if (sequence !== this.renderSequence) return;
+            if (classified) {
+                part.stageExpressionName = classified;
+                if (!part.isNarration) part.expressionName = classified;
+            }
+        }
         this.scene = { parts, part, item, cursor: safePartCursor };
+        this.playPartSfx(part, item, settings);
 
         this.partCounter.textContent = `PART ${safePartCursor + 1} / ${parts.length}`;
         this.messageCounter.textContent = `MESSAGE ${cursor + 1} / ${timeline.length}`;
@@ -1093,6 +1180,13 @@ export class VNRenderer {
 
     unmount() {
         this.renderSequence++;
+        if (this.partSfxAudio) {
+            this.partSfxAudio.pause();
+            this.partSfxAudio.removeAttribute?.('src');
+            this.partSfxAudio.load?.();
+            this.partSfxAudio = null;
+        }
+        this.lastPartSfxToken = '';
         this.quickReplyDock?.restore();
         this.quickReplyDock = null;
         this.resizeObserver?.disconnect();

@@ -34,6 +34,10 @@ function makeText(id, label, key, placeholder = '') {
     return `<div class="cvn-control"><label for="${id}">${label}</label><input id="${id}" type="text" data-setting="${key}" placeholder="${placeholder}"></div>`;
 }
 
+function makeHotkey(id, label, key, placeholder = '') {
+    return `<div class="cvn-control cvn-hotkey-control"><label for="${id}">${label}</label><div class="cvn-hotkey-row"><input id="${id}" type="text" data-setting="${key}" placeholder="${placeholder}" autocomplete="off"><button class="menu_button cvn-capture-hotkey" type="button" data-capture-key="${key}">Press key</button></div><small class="cvn-hotkey-status" aria-live="polite"></small></div>`;
+}
+
 function makeSelect(id, label, key, options) {
     return `<div class="cvn-control"><label for="${id}">${label}</label><select id="${id}" data-setting="${key}">${options.map(option => `<option value="${option.value}">${option.label}</option>`).join('')}</select></div>`;
 }
@@ -154,12 +158,12 @@ function makeSettingsMarkup() {
                     <p class="cvn-help">Quote-aware mode: only text inside paired quotation marks is character dialogue. Unquoted descriptions become Narrator parts, even when they appear before or after a quote in the same paragraph. For example: She smiles. “Stay close.” Then she turns away. These become three separate parts. The Speaker option keeps all text under the character; Hide omits unquoted descriptions.</p>
                     ${makeCheckbox('cvn-keyboard-navigation', 'Enable keyboard navigation', 'keyboardNavigation')}
                     <div class="cvn-navigation-key-grid">
-                        ${makeText('cvn-key-prev-part', 'Previous part key', 'previousPartKey', 'ArrowLeft · blank disables')}
-                        ${makeText('cvn-key-next-part', 'Next part key', 'nextPartKey', 'ArrowRight · blank disables')}
-                        ${makeText('cvn-key-prev-message', 'Previous message key', 'previousMessageKey', 'PageUp · blank disables')}
-                        ${makeText('cvn-key-next-message', 'Next message key', 'nextMessageKey', 'PageDown · blank disables')}
+                        ${makeHotkey('cvn-key-prev-part', 'Previous part key', 'previousPartKey', 'ArrowLeft · blank disables')}
+                        ${makeHotkey('cvn-key-next-part', 'Next part key', 'nextPartKey', 'ArrowRight · blank disables')}
+                        ${makeHotkey('cvn-key-prev-message', 'Previous message key', 'previousMessageKey', 'PageUp · blank disables')}
+                        ${makeHotkey('cvn-key-next-message', 'Next message key', 'nextMessageKey', 'PageDown · blank disables')}
                     </div>
-                    <p class="cvn-help">Use physical key codes such as <code>KeyA</code>, <code>KeyD</code>, <code>PageUp</code> or <code>ArrowRight</code>. Leave a field empty to disable that shortcut. Bindings should be unique. Escape closes the reader or exits fullscreen; Enter sends and Shift+Enter inserts a line.</p>
+                    <p class="cvn-help">Press <b>Press key</b>, then the desired key to assign it immediately. You can still edit the code manually. Use physical codes such as <code>KeyA</code> or <code>ArrowRight</code>; leave blank to disable. Bindings should be unique. Leave a field empty to disable that shortcut. Escape closes the reader or exits fullscreen; Enter sends and Shift+Enter inserts a line.</p>
                 </details>
 
                 <details open class="cvn-settings-section">
@@ -167,12 +171,17 @@ function makeSettingsMarkup() {
                     ${makeCheckbox('cvn-show-character-sprites', 'Show character sprites', 'showCharacterSprites')}
                     ${makeCheckbox('cvn-show-companions', 'Keep other group members visible', 'showCompanions')}
                     ${makeCheckbox('cvn-show-user-sprites', 'Show my persona sprite beside the scene', 'showUserSprites')}
+                    ${makeSelect('cvn-user-portrait-mode', 'My persona sprite placement', 'userPortraitMode', [
+                        { value: 'full', label: 'Full figure in the cast' },
+                        { value: 'corner', label: 'Corner portrait · cropped close-up' },
+                    ])}
                     ${makeSelect('cvn-missing-sprite-fallback', 'When no sprite or expression is available', 'missingSpriteFallback', [
-                        { value: 'avatar', label: 'Use the character-card portrait' },
+                        { value: 'avatar', label: 'Use the character/persona portrait' },
                         { value: 'placeholder', label: 'Use the initials placeholder' },
                         { value: 'none', label: 'Hide the actor without a sprite' },
                     ])}
                     ${makeCheckbox('cvn-fallback-any-sprite', 'Use any available sprite when the expression is missing', 'fallbackToAnySprite')}
+                    ${makeCheckbox('cvn-expressions-classifier', 'Use SillyTavern Expressions to classify dialogue (experimental)', 'useExpressionsClassifier')}
                     ${makeCheckbox('cvn-auto-hide-sprites', 'Auto-hide inactive cast members', 'autoHideSprites')}
                     ${makeText('cvn-default-expression', 'Default expression', 'defaultExpression', 'neutral')}
                     ${makeText('cvn-user-folder', 'User persona sprite folder', 'userSpriteFolder', 'Defaults to the persona name')}
@@ -181,7 +190,8 @@ function makeSettingsMarkup() {
                     <div class="cvn-control"><label for="cvn-max-cast">Maximum visible cast</label><input id="cvn-max-cast" type="number" min="1" max="12" data-setting="maxCastSprites"></div>
                     ${makeTextarea('cvn-extra-speakers', 'Additional known speaker labels', 'extraSpeakerNames', 'One guest/NPC name per line', 3)}
                     ${makeTextarea('cvn-folder-overrides', 'Sprite-folder overrides', 'characterFolderOverrides', 'Yar = Winter Outfit\nNarrator = Storyteller', 3)}
-                    <p class="cvn-help">Default sprite folders are named exactly after the character card or persona. No _Sprites suffix is added. A custom folder or subfolder can be assigned above.</p>
+                    ${makeTextarea('cvn-sprite-scale-overrides', 'Per-character sprite scale', 'spriteScaleOverrides', 'Yar = 125%\nYaroslava = 110%', 3)}
+                    <p class="cvn-help">Per-character scale is matched by display name and overrides the global scale. Default sprite folders are named exactly after the character card or persona. No _Sprites suffix is added.</p>
                 </details>
 
                 <details class="cvn-settings-section">
@@ -201,6 +211,7 @@ function makeSettingsMarkup() {
                     ${makeCheckbox('cvn-focus-mode', 'Focus active speaker and dim companions', 'focusMode')}
                     ${makeRange('cvn-inactive-brightness', 'Inactive sprite brightness', 'inactiveBrightness', 0, 100, 1, '%')}
                     ${makeRange('cvn-sprite-scale', 'Global sprite scale', 'spriteScale', 35, 200, 1, '%')}
+                    ${makeRange('cvn-sprite-max-height', 'Maximum sprite height', 'spriteMaxHeight', 40, 100, 1, '%')}
                     ${makeSelect('cvn-sprite-fit', 'Sprite aspect-ratio handling', 'spriteFit', [
                         { value: 'contain', label: 'Contain · preserve the whole image (recommended)' },
                         { value: 'cover', label: 'Cover · fill the area and crop overflow' },
@@ -228,6 +239,13 @@ function makeSettingsMarkup() {
                     <div class="cvn-control"><label for="cvn-letterbox-orientation">Letterbox orientation</label><select id="cvn-letterbox-orientation" data-setting="letterboxOrientation"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select></div>
                     ${makeColor('cvn-letterbox-color', 'Letterbox colour', 'letterboxColor')}
                     ${makeRange('cvn-letterbox-size', 'Letterbox size', 'letterboxSize', 0, 20, 1, 'vh')}
+                </details>
+
+                <details class="cvn-settings-section">
+                    <summary>Part sound effects</summary>
+                    ${makeCheckbox('cvn-part-sfx-enabled', 'Play SFX markers when entering a part', 'partSfxEnabled')}
+                    ${makeRange('cvn-part-sfx-volume', 'Part SFX volume', 'partSfxVolume', 0, 100, 1, '%')}
+                    <p class="cvn-help">Add <code>[[SFX: /data/user/assets/sfx/door.ogg]]</code> to a speaker section. The marker is removed from the displayed text and plays once when entering that section’s first part. Browser autoplay restrictions may block playback until the reader has received a user interaction.</p>
                 </details>
 
                 <details class="cvn-settings-section">
@@ -370,6 +388,48 @@ function appendSettingsPanel(context, controller) {
     controller.settingsWrapper = wrapper;
 
     const settings = controller.settings;
+    let activeHotkeyCapture = null;
+    const hotkeyCaptureHandler = event => {
+        if (!activeHotkeyCapture) return;
+        if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const { input, button, status } = activeHotkeyCapture;
+        if (event.key === 'Escape') {
+            status.textContent = 'Recording cancelled.';
+            button.classList.remove('is-recording');
+            activeHotkeyCapture = null;
+            return;
+        }
+        const code = normalizeNavigationCode(event.code);
+        if (!code) { status.textContent = 'That key is not supported. Try a letter, arrow, function key or navigation key.'; return; }
+        const conflicting = [...wrapper.querySelectorAll('[data-setting]')].find(element => element !== input
+            && ['previousPartKey', 'nextPartKey', 'previousMessageKey', 'nextMessageKey'].includes(element.dataset.setting)
+            && normalizeNavigationCode(element.value) === code);
+        if (conflicting) {
+            status.textContent = `Already assigned to ${conflicting.labels?.[0]?.textContent || conflicting.dataset.setting}. Choose another key.`;
+            return;
+        }
+        input.value = code;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        status.textContent = `Saved: ${code}`;
+        button.classList.remove('is-recording');
+        activeHotkeyCapture = null;
+    };
+    document.addEventListener('keydown', hotkeyCaptureHandler, true);
+    controller.cleanupCallbacks.push(() => document.removeEventListener('keydown', hotkeyCaptureHandler, true));
+    for (const button of wrapper.querySelectorAll('[data-capture-key]')) {
+        button.addEventListener('click', () => {
+            if (activeHotkeyCapture?.button) activeHotkeyCapture.button.classList.remove('is-recording');
+            const key = button.dataset.captureKey;
+            const input = wrapper.querySelector(`[data-setting="${key}"]`);
+            const status = button.parentElement?.parentElement?.querySelector('.cvn-hotkey-status');
+            if (!input || !status) return;
+            activeHotkeyCapture = { input, button, status };
+            button.classList.add('is-recording');
+            status.textContent = 'Press one key… (Escape cancels)';
+        });
+    }
     for (const element of wrapper.querySelectorAll('[data-setting]')) {
         const key = element.dataset.setting;
         settingElementValue(element, settings[key]);

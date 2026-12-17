@@ -16,10 +16,18 @@ function buildSpeakerLabels(speakers) {
     for (const speaker of speakers ?? []) {
         const key = normalizeName(speaker?.name);
         if (!key) continue;
-        if (exact.has(key) && exact.get(key).id !== speaker.id) ambiguous.add(key);
-        else exact.set(key, speaker);
+        if (exact.has(key) && exact.get(key).id !== speaker.id) {
+            const previous = exact.get(key);
+            // If a persona and a character card share a display name, the bare
+            // heading resolves to the character card. The persona remains
+            // addressable explicitly as `{{user}}:`.
+            if (previous?.kind === 'user' && speaker?.kind === 'character') exact.set(key, speaker);
+            else if (!(previous?.kind === 'character' && speaker?.kind === 'user')) ambiguous.add(key);
+        } else exact.set(key, speaker);
     }
     for (const key of ambiguous) exact.delete(key);
+    const userSpeaker = (speakers ?? []).find(speaker => speaker?.kind === 'user');
+    if (userSpeaker) exact.set('{{user}}', userSpeaker);
 
     // Unique first/last-name tokens are convenient, but ambiguous surnames are
     // intentionally not guessed (e.g. two members of the same family).

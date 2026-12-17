@@ -13,8 +13,10 @@ This document describes the extension's runtime boundaries and the invariants th
 | `src/dialogue-formatting.js` | Quote-aware narration and asterisk-thought segmentation | Operates on cloned/temporary formatted fragments. |
 | `src/speakers.js` | Group members, message owners, persona and card-library speaker lookup | Uses avatar IDs/card names; Narrator is never a visual actor. |
 | `src/sprites.js` | Sprite-folder lookup and expression variant selection | Uses the SillyTavern sprite endpoint; caches folder responses. |
+| `src/sprite-settings.js` | Per-speaker scale parsing and resolution | Parses only display-name-to-scale rules; clamps values before applying them. |
+| `src/audio.js` | Part-SFX marker extraction and URL validation | Accepts HTTP(S) and local paths only; never evaluates content or calls other extensions. |
 | `src/nvl.js` | Progressive same-message NVL transcript | Builds a derived visible prefix; does not mutate source arrays. |
-| `src/renderer.js` | Reader DOM, layout composition, image loading and rendering | Renders a read-only projection of `context.chat`. |
+| `src/renderer.js` | Reader DOM, layout composition, image loading, optional expression classification and part SFX | Renders a read-only projection of `context.chat`; classifies only the selected page and stops part audio on unmount. |
 | `src/anchor.js` | Chat viewport measurement and overlay positioning | Does not modify `#chat` display/flex/position/overflow styles. |
 | `src/scene-background.js` | Current/custom backdrop snapshots | Copies presentation styles; does not modify SillyTavern's background. |
 | `src/quick-replies.js` | Quick Reply bar docking/restoration | Moves the live node; never clones it, and restores it on close. |
@@ -60,7 +62,9 @@ Fallback order is determined by settings:
 - `placeholder`: expression/available sprite first, otherwise initials.
 - `none`: hide an actor that has no usable sprite.
 
-The initials placeholder must remain hidden while an image request is pending. Image error handlers must remain able to handle both expression failure and a subsequent card-portrait failure. Narrator is never sent through sprite lookup.
+The `avatar` fallback also supports the active user persona. Its selected avatar is resolved from SillyTavern's selected persona DOM node because the public context does not directly expose a selected persona ID. That DOM lookup is a compatibility fallback, so it must fail gracefully. Persona rendering remains opt-in through `showUserSprites`.
+
+The initials placeholder must remain hidden while an image request is pending. The `avatar` mode may resolve either a character-card portrait or the active user-persona portrait. Image error handlers must remain able to handle both expression failure and a subsequent card-portrait failure. Narrator is never sent through sprite lookup.
 
 Every actor image lives in a bounded `.cvn-actor-media` viewport. `spriteFit` controls `object-fit` across every layout: `contain` preserves the complete image, `cover` crops to fill, and `fill` stretches. `spriteAnchor` controls vertical alignment. Avoid per-layout selectors that silently override these variables.
 
@@ -70,7 +74,14 @@ Every actor image lives in a bounded `.cvn-actor-media` viewport. `spriteFit` co
 - An empty string disables that action.
 - Intercept only configured bindings, only while the reader is active, and never while an input/contenteditable is focused.
 - The four actions are previous/next part and previous/next message. Keep their bindings unique in the settings UI/documentation.
+- The settings UI offers key capture and retains manual `KeyboardEvent.code` entry; the recorder must ignore modifier-only keydown events and allow Escape cancellation.
 - Register the listener in capture phase so configured navigation can precede SillyTavern swipe handlers; always remove it during deactivation.
+
+### Expressions and part audio
+
+- Explicit expression markers take precedence over the optional SillyTavern Expressions classifier.
+- The classifier is best-effort and opt-in because `getExpressionLabel` is an internal module export, not a guaranteed public third-party API. Classify only the selected page to avoid issuing a classification request for every paragraph during page construction.
+- Chronicle part SFX are isolated from Dynamic Audio and Blip APIs. Accept only validated audio URLs, strip the control marker from visible text, play one cue when entering the section, and stop playback on unmount.
 
 ### Quick Replies and listeners
 
@@ -108,5 +119,6 @@ For a release, also:
 5. Test sprite success, expression failure → card portrait success, expression failure → card portrait failure, each of the three fallback modes, and mixed portrait/landscape/square sprites.
 6. Test a normal single-character chat, ordinary group chat messages, a composite multi-speaker message, a persona section, Narrator text, and NVL progression across all parts of one message.
 7. Test Quick Replies docking/restoration, sending plain text and slash commands, and opening/closing the reader repeatedly.
+8. Test per-speaker scaling, the user persona corner crop, key capture/manual bindings, optional Expressions classification (including a missing Expressions module), one part-SFX cue per section, and sound cleanup when closing the reader.
 
 Automated tests are necessary but do not replace a live SillyTavern browser test. Do not claim live integration success unless it has actually been performed.

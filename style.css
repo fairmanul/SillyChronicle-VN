@@ -426,10 +426,10 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     width: 100%;
     height: 100%;
     max-width: 100%;
-    max-height: 100%;
+    max-height: var(--cvn-sprite-max-height, 100%);
     object-fit: var(--cvn-sprite-fit, contain);
     object-position: center var(--cvn-sprite-anchor, bottom);
-    transform: scale(var(--cvn-sprite-scale));
+    transform: scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale)));
     transform-origin: center bottom;
     filter: var(--cvn-character-filter);
     user-select: none;
@@ -499,11 +499,11 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
    figure wrapper, so both effects can be active simultaneously. */
 @keyframes cvn-enter { from { filter: blur(4px); } to { filter: blur(0); } }
 @keyframes cvn-shake {
-    0%, 100% { transform: translateX(0) scale(var(--cvn-sprite-scale)); }
-    20% { transform: translateX(calc(var(--cvn-shake-strength) * -1)) scale(var(--cvn-sprite-scale)); }
-    40% { transform: translateX(var(--cvn-shake-strength)) scale(var(--cvn-sprite-scale)); }
-    60% { transform: translateX(calc(var(--cvn-shake-strength) * -.55)) scale(var(--cvn-sprite-scale)); }
-    80% { transform: translateX(calc(var(--cvn-shake-strength) * .55)) scale(var(--cvn-sprite-scale)); }
+    0%, 100% { transform: translateX(0) scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale))); }
+    20% { transform: translateX(calc(var(--cvn-shake-strength) * -1)) scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale))); }
+    40% { transform: translateX(var(--cvn-shake-strength)) scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale))); }
+    60% { transform: translateX(calc(var(--cvn-shake-strength) * -.55)) scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale))); }
+    80% { transform: translateX(calc(var(--cvn-shake-strength) * .55)) scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale))); }
 }
 @keyframes cvn-jump {
     0%, 100% { transform: translateY(0); }
@@ -511,8 +511,8 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     70% { transform: translateY(0); }
 }
 @keyframes cvn-breathe {
-    0%, 100% { transform: scale(var(--cvn-sprite-scale)); }
-    50% { transform: scale(calc(var(--cvn-sprite-scale) * 1.018)); }
+    0%, 100% { transform: scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale))); }
+    50% { transform: scale(calc(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale)) * 1.018)); }
 }
 #chronicle-vn-overlay .cvn-actor.has-enter.is-speaking { animation: cvn-enter var(--cvn-entry-speed, 260ms) ease-out both; }
 #chronicle-vn-overlay .cvn-actor.has-shake.is-speaking .cvn-actor-image { animation: cvn-shake var(--cvn-shake-speed, 650ms) ease-in-out infinite; }
@@ -791,7 +791,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     min-width: 0;
     min-height: 0;
     max-width: 100%;
-    max-height: 100%;
+    max-height: var(--cvn-sprite-max-height, 100%);
     object-fit: var(--cvn-sprite-fit, contain);
     object-position: center var(--cvn-sprite-anchor, bottom);
 }
@@ -868,7 +868,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
    overlapping thumbnails. */
 #chronicle-vn-overlay[data-layout="chat"] .cvn-main {
     display: grid;
-    grid-template-columns: minmax(112px, 20%) minmax(0, 1fr);
+    grid-template-columns: minmax(210px, 34%) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 0;
 }
@@ -1188,7 +1188,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { width: 100%; text-align: center; font-size: .62rem; padding: 2px 1px; flex-basis: 20px; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-has-active="false"] .cvn-companion-grid { grid-column: 1 / -1; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue { grid-column: 1; grid-row: 2; }
-    #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(72px, 22%) minmax(0, 1fr); }
+    #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(140px, 36%) minmax(0, 1fr); }
     #chronicle-vn-overlay .cvn-speaker-name-plate { font-size: .95rem; }
     #chronicle-vn-overlay .cvn-part-label { display: none; }
     #chronicle-vn-overlay.is-immersive .cvn-dialogue { left: 8px; right: 8px; bottom: 8px; max-height: 42vh; }
@@ -1302,7 +1302,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 /* Larger ordinary chat-mode sprites. The old 20%-wide rail made portraits
    look like tiny thumbnails outside fullscreen. */
 #chronicle-vn-overlay[data-layout="chat"] .cvn-main {
-    grid-template-columns: minmax(180px, 29%) minmax(0, 1fr);
+    grid-template-columns: minmax(220px, 34%) minmax(0, 1fr);
 }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-actor-media {
     width: 100%;
@@ -1314,7 +1314,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     width: 100%;
     height: 100%;
     max-width: 100%;
-    max-height: 100%;
+    max-height: var(--cvn-sprite-max-height, 100%);
     object-fit: var(--cvn-sprite-fit, contain);
     object-position: center var(--cvn-sprite-anchor, bottom);
 }
@@ -1522,7 +1522,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     width: 100%;
     height: 100%;
     max-width: 100%;
-    max-height: 100%;
+    max-height: var(--cvn-sprite-max-height, 100%);
     object-fit: var(--cvn-sprite-fit, contain);
     object-position: center var(--cvn-sprite-anchor, bottom);
     transform-origin: center bottom;
@@ -1585,7 +1585,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     min-width: 0;
     min-height: 0;
     max-width: 100%;
-    max-height: 100%;
+    max-height: var(--cvn-sprite-max-height, 100%);
     object-fit: var(--cvn-sprite-fit, contain);
     object-position: center var(--cvn-sprite-anchor, bottom);
 }
@@ -1773,7 +1773,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-main {
     position: relative !important;
     display: grid !important;
-    grid-template-columns: minmax(260px, 30%) minmax(0, 1fr) !important;
+    grid-template-columns: minmax(280px, 35%) minmax(0, 1fr) !important;
     grid-template-rows: minmax(0, 1fr) !important;
     width: 100%;
     height: 100%;
@@ -1885,7 +1885,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     }
     #chronicle-vn-overlay.is-immersive[data-layout="conversation"] .cvn-cast-layer { padding: 6px; gap: 5px; }
     #chronicle-vn-overlay.is-immersive[data-layout="conversation"] .cvn-companion-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
-    #chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-main { grid-template-columns: minmax(110px, 30%) minmax(0, 1fr) !important; }
+    #chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-main { grid-template-columns: minmax(140px, 38%) minmax(0, 1fr) !important; }
     #chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-dialogue-text { padding: 10px; }
 }
 
@@ -1916,4 +1916,119 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
    display:grid/flex on the same element. */
 #chronicle-vn-overlay [hidden] {
     display: none !important;
+}
+
+
+/* -------------------- 1.12.0 layout isolation, portraits and bounded sprites -------------------- */
+/* The generic immersive scene is intended for Stage/NVL only. Keep card-based
+   layouts as actual grids, even when the reader is embedded in a narrow host. */
+#chronicle-vn-overlay.is-immersive[data-layout="conversation"] .cvn-main,
+#chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-main {
+    display: grid !important;
+    position: relative !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    align-content: stretch;
+    justify-content: stretch;
+}
+#chronicle-vn-overlay.is-immersive[data-layout="conversation"] .cvn-stage,
+#chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-stage {
+    position: relative !important;
+    inset: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+#chronicle-vn-overlay.is-immersive[data-layout="conversation"] .cvn-dialogue,
+#chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-dialogue {
+    position: relative !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    transform: none !important;
+    align-self: stretch;
+}
+#chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-cast-layer {
+    position: relative !important;
+    inset: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+}
+#chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-actor {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: 1 1 auto;
+}
+#chronicle-vn-overlay .cvn-actor-image {
+    max-height: var(--cvn-sprite-max-height, 100%);
+    transform: scale(var(--cvn-local-sprite-scale, var(--cvn-sprite-scale)));
+}
+#chronicle-vn-overlay .cvn-actor-placeholder {
+    width: min(58%, 116px) !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: 128px;
+    aspect-ratio: 1 / 1 !important;
+    align-self: center;
+    border: 1px dashed color-mix(in srgb, var(--cvn-accent) 42%, transparent);
+    border-radius: 18px 18px 7px 7px;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--cvn-accent) 13%, transparent), color-mix(in srgb, var(--cvn-panel) 92%, transparent));
+    box-shadow: 0 5px 16px rgba(0, 0, 0, .14);
+    font-size: clamp(1.5rem, 3vw, 2.5rem);
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-placeholder,
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder {
+    width: min(58%, 112px) !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1 !important;
+}
+
+/* Optional user/persona close-up. This floats as a separate cropped portrait
+   on theatrical scene layouts; normal persona sprites retain the full figure. */
+#chronicle-vn-overlay[data-user-portrait="corner"][data-layout="stage"] .cvn-actor.is-user-sprite,
+#chronicle-vn-overlay[data-user-portrait="corner"][data-layout="nvl"] .cvn-actor.is-user-sprite {
+    position: absolute !important;
+    top: 0 !important;
+    right: 1.5% !important;
+    bottom: auto !important;
+    width: clamp(150px, 22vw, 330px) !important;
+    height: 54% !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: 0 !important;
+    border-radius: 0 0 0 22px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+#chronicle-vn-overlay[data-user-portrait="corner"][data-layout="stage"] .cvn-actor.is-user-sprite .cvn-actor-media,
+#chronicle-vn-overlay[data-user-portrait="corner"][data-layout="nvl"] .cvn-actor.is-user-sprite .cvn-actor-media {
+    width: 100% !important;
+    height: 100% !important;
+    flex: 1 1 auto !important;
+    overflow: hidden !important;
+}
+#chronicle-vn-overlay[data-user-portrait="corner"][data-layout="stage"] .cvn-actor.is-user-sprite .cvn-actor-image,
+#chronicle-vn-overlay[data-user-portrait="corner"][data-layout="nvl"] .cvn-actor.is-user-sprite .cvn-actor-image {
+    width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    object-fit: cover !important;
+    object-position: center 12% !important;
+    transform-origin: top center !important;
+}
+#chronicle-vn-overlay[data-user-portrait="corner"] .cvn-actor.is-user-sprite .cvn-actor-label { display: none !important; }
+
+#chronicle-vn-settings .cvn-hotkey-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#chronicle-vn-settings .cvn-hotkey-row input { min-width: 0; width: 100%; }
+#chronicle-vn-settings .cvn-capture-hotkey { white-space: nowrap; min-width: 88px; }
+#chronicle-vn-settings .cvn-capture-hotkey.is-recording { border-color: var(--SmartThemeQuoteColor, #d8a45b); box-shadow: 0 0 0 2px color-mix(in srgb, var(--SmartThemeQuoteColor, #d8a45b) 24%, transparent); }
+#chronicle-vn-settings .cvn-hotkey-status { display: block; min-height: 1.2em; color: var(--SmartThemeEmColor, var(--SmartThemeQuoteColor, #d8a45b)); }
+@media (max-width: 760px) {
+    #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(150px, 36%) minmax(0, 1fr); }
+    #chronicle-vn-overlay.is-immersive[data-layout="chat"] .cvn-main { grid-template-columns: minmax(145px, 38%) minmax(0, 1fr) !important; }
 }

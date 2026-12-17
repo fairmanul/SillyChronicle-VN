@@ -1,6 +1,28 @@
-# Chronicle VN Reader 1.11.0
+# Chronicle VN Reader 1.12.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.12.0: presentation repair, persona portraits and optional audio
+
+- Reworked fullscreen Conversation and Chat geometry so they retain their card/grid layout instead of inheriting Stage's absolute-positioned dialogue rules. The compact Chat/Conversation placeholders are now square rather than tall vertical tiles.
+- Keyboard shortcuts can be captured directly: click **Press key**, press the desired key, and the binding is saved. Manual entry remains available; duplicate bindings are rejected and Escape cancels recording.
+- User personas and character cards with the same display name can coexist. The `{{user}}:` heading explicitly selects the persona, while the bare display-name heading selects the matching character card. Missing-sprite portrait fallback now also supports the user persona, and the active persona avatar is resolved from SillyTavern's selected persona control when available.
+- Added **Full figure** and **Corner portrait** placement for the user persona in Stage/NVL. The corner style crops the image to a close-up anchored at the upper corner.
+- Added global maximum sprite height and per-character scale overrides (`Name = 125%`, one rule per line), independently adjustable for portrait or 3:4 artwork.
+- Added optional SillyTavern Expressions classification. It is disabled by default and only attempts the Expressions module when enabled; if that internal module path or export is unavailable, Chronicle falls back to the configured default expression without breaking the reader.
+- Added optional part-triggered sound effects. Put one `[[SFX: /path/to/sound.ogg]]` marker in a section to play that sound when the reader enters the first page of that section. Accepted URLs are HTTP(S) or local absolute/relative paths; the marker is removed from displayed dialogue. Sound effects are disabled by default and have an independent volume control.
+
+### Part sound example
+
+```text
+Narrator:
+The old gate groans open. [[SFX: /sounds/gate-open.ogg]]
+
+Yar (neutral):
+We are expected.
+```
+
+Chronicle's part SFX are deliberately self-contained. They do not call undocumented `Extension-Audio` or `Extension-Blip` APIs. Dynamic Audio/Extension-Audio can continue to manage background music and ambient layers; avoid assigning the same one-shot cue in both extensions if you do not want duplicate playback. Blip animates native SillyTavern message rendering, while Chronicle renders its own temporary reader pages, so Blip's text animation is not used inside the reader. Blip's own message sounds may still overlap with Chronicle part SFX depending on its trigger configuration.
 
 ## Core layout and navigation update (1.11.0)
 
@@ -8,8 +30,8 @@ A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. 
 
 The **When no sprite or expression is available** setting has three choices:
 
-- **Character-card portrait**: use the character card avatar when no usable expression sprite exists. If that portrait also fails to load, show the initials placeholder as a last-resort fallback.
-- **Initials placeholder**: show a styled initials tile when neither a sprite nor a usable card portrait is available.
+- **Character/persona portrait**: use the character-card avatar or active user-persona portrait when no usable expression sprite exists. If that portrait also fails to load, show the initials placeholder as a last-resort fallback.
+- **Initials placeholder**: show a styled initials tile when neither a sprite nor a usable character/persona portrait is available.
 - **Hide actor**: omit the actor from the visual cast when no usable sprite exists.
 
 Existing installations that used the former `showAvatarFallback` checkbox are migrated automatically: enabled becomes `Character-card portrait`; disabled becomes `Initials placeholder`. The initials tile is hidden while a sprite/portrait image loads, and appears only when image resolution fails and that fallback is selected. Narrator is never treated as a visual actor. Fullscreen Stage intentionally hides initials tiles and redundant cast captions for a clean composition. Fullscreen Conversation and Chat retain the card labels and the selected fallback because those layouts are card-based.
@@ -173,6 +195,8 @@ Unlabelled text in a composite multi-speaker message belongs to Narrator. Unlabe
 ## Expressions and sprites
 
 Default sprite folders use the exact character-card or persona name. No `_Sprites` suffix is added. A folder override can be configured for each speaker.
+
+Both single and multiple expressions are supported. Explicit expression names in the message always take precedence over automatic classification. The optional Expressions classifier is disabled by default; when enabled, Chronicle asks SillyTavern's Expressions module for a label and uses it only if a matching sprite exists. Because the callable classifier export is currently an internal module interface rather than a documented public extension API, this integration is best-effort and automatically falls back to the default expression if unavailable.
 
 Both single and multiple expressions are supported:
 

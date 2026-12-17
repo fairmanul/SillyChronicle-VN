@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.12.0 - portrait fallbacks, chat sizing, hotkey recording and part audio
+
+- Added one-click hotkey recording. Press **Press key**, tap a supported key, and the binding is saved immediately; manual `KeyboardEvent.code` entry remains available. Duplicate assignments are rejected during recording.
+- Fixed same-name persona/card resolution. A card-backed character can now coexist with a user persona of the same display name; bare headings select the character card, while `{{user}}:` explicitly selects the active persona.
+- Added active-persona portrait fallback through SillyTavern's selected persona thumbnail and enabled card/portrait fallback for user sprites when configured.
+- Added full-figure and cropped corner-portrait placement for the user persona in Stage/NVL scene layouts.
+- Added per-speaker sprite scale rules (`Name = 125%`) and a global maximum sprite-height control. Widened the Chat portrait rail in ordinary and immersive layouts and added a final layout-isolation CSS layer for fullscreen Conversation/Chat.
+- Reworked missing-sprite placeholders to be compact square portrait tiles rather than tall initials panels.
+- Added optional, cached SillyTavern Expressions classification for the currently selected character/persona part. It dynamically imports the currently exported `getExpressionLabel` function only when enabled and gracefully falls back if the internal module changes or is unavailable.
+- Added opt-in part SFX markers (`[[SFX: /path/to/sound.ogg]]`) with volume control. A marker is stripped from visible dialogue and plays on entry to the first page of its section; active playback is stopped when the reader closes.
+- Added tests for sprite scale overrides, SFX URL validation, same-name speaker parsing and persona portrait fallback.
+- Updated the release notes to clarify that Dynamic Audio and Blip remain independent SillyTavern extensions; Chronicle part SFX does not call into undocumented extension internals.
+
 ## 1.11.0 - fallback visibility, fullscreen layouts and navigation controls
 
 - Added a three-way missing-sprite fallback preference: use the character-card portrait, show an initials placeholder, or hide actors without a sprite. Existing settings migrate from the previous `showAvatarFallback` boolean.

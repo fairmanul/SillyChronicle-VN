@@ -287,3 +287,15 @@ test('the Yaroslav quote and thought example stays attributed to one character',
     assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'narrator' }), 'narration');
     assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: false, asteriskTextMode: 'separate' }), null);
 });
+
+
+test('separates a user persona and character card that share the same display name', () => {
+    const persona = { id: 'user', name: 'Manul', kind: 'user' };
+    const characterCard = { id: 'character:manul.png', name: 'Manul', kind: 'character', avatar: 'manul.png' };
+    const parts = parseSpeakerParts('Manul:\nThe card character speaks.\n\n{{user}}:\nThe persona replies.', persona, [persona, characterCard]);
+    assert.equal(parts.length, 2);
+    assert.equal(parts[0].speaker.id, characterCard.id);
+    assert.equal(parts[1].speaker.id, persona.id);
+    assert.equal(parts[0].text, 'The card character speaks.');
+    assert.equal(parts[1].text, 'The persona replies.');
+});

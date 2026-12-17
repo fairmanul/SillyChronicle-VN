@@ -137,10 +137,10 @@ export class SpriteRepository {
             if (found) return found;
         }
 
-        // 4. Character-card portrait when the character has no suitable sprite pack.
+        // 4. Character/persona portrait when no suitable sprite pack exists.
         const fallbackMode = settings.missingSpriteFallback
             || (settings.showAvatarFallback ? 'avatar' : 'placeholder');
-        if (!isUser && fallbackMode === 'avatar' && speaker.avatarFallback) {
+        if (fallbackMode === 'avatar' && speaker.avatarFallback) {
             return { path: speaker.avatarFallback, source: 'avatar', folder: null, expression: 'portrait' };
         }
         return null;

@@ -199,7 +199,7 @@ test('missing sprite fallback is configurable between card portrait, initials pl
     assert.match(config, /missingSpriteFallback:\s*'avatar'/);
     assert.match(config, /\['avatar', 'placeholder', 'none'\]/);
     assert.match(app, /When no sprite or expression is available/);
-    assert.match(app, /Use the character-card portrait/);
+    assert.match(app, /Use the character\/persona portrait/);
     assert.match(app, /Use the initials placeholder/);
     assert.match(app, /Hide the actor without a sprite/);
     assert.match(renderer, /const fallbackMode = settings\.missingSpriteFallback/);
@@ -246,4 +246,34 @@ test('keyboard navigation is configurable, uses event.code, and can be disabled 
 test('fullscreen navigation overlays the entire main viewport rather than only the sprite stage', () => {
     assert.match(renderer, /this\.main\.append\(this\.stage, this\.dialogue, this\.immersiveStatus, this\.immersiveControls\)/);
     assert.doesNotMatch(renderer, /this\.stage\.append\([^;]*immersiveStatus/s);
+});
+
+
+test('records navigation hotkeys from a pressed key while retaining manual entry', () => {
+    assert.match(app, /data-capture-key=\"\$\{key\}\"/);
+    assert.match(app, /event\.code/);
+});
+
+test('fullscreen Chat and Conversation explicitly restore card-grid geometry', () => {
+    assert.match(css, /is-immersive\[data-layout=\"conversation\"\] \.cvn-main,[\s\S]*?is-immersive\[data-layout=\"chat\"\] \.cvn-main/);
+    assert.match(css, /is-immersive\[data-layout=\"chat\"\] \.cvn-dialogue/);
+});
+
+test('supports per-character sprite sizing and cropped user corner portrait', () => {
+    assert.match(app, /spriteScaleOverrides/);
+    assert.match(app, /spriteMaxHeight/);
+    assert.match(css, /data-user-portrait=\"corner\"/);
+});
+
+
+test('stops any active part SFX when the reader unmounts', () => {
+    assert.match(renderer, /unmount\(\)[\s\S]*?this\.partSfxAudio\.pause\(\)/);
+    assert.match(renderer, /this\.lastPartSfxToken = ''/);
+});
+
+
+test('runs optional expression classification lazily for the selected page', () => {
+    assert.match(renderer, /if \(part\.requiresExpressionClassification\)/);
+    assert.match(renderer, /expressionText: section\.text/);
+    assert.doesNotMatch(renderer, /const classified = await this\.classifySpeakerExpression\(item, section\)/);
 });

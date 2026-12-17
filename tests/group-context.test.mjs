@@ -311,3 +311,39 @@ test('refreshes the card index after an in-place card rename and avatar change',
     assert.equal(seraphina.avatar, 'Seraphina.png');
     assert.ok(!directory.speakers.some(item => item.name === 'Old Guest'));
 });
+
+
+test('allows a card-backed character with the same name as the persona and resolves the selected persona portrait', () => {
+    const previousDocument = globalThis.document;
+    globalThis.document = {
+        querySelector(selector) {
+            if (selector === '#user_avatar_block .avatar-container.selected') {
+                return { getAttribute: name => name === 'data-avatar-id' ? 'persona-cat.png' : null };
+            }
+            return null;
+        },
+    };
+    try {
+        const context = {
+            name1: 'Manul',
+            name2: 'Other',
+            characters: [{ name: 'Manul', avatar: 'manul-card.png' }, { name: 'Other', avatar: 'other.png' }],
+            getThumbnailUrl: (type, avatar) => `/thumbnail?type=${type}&file=${avatar}`,
+        };
+        const message = {
+            name: 'Other', original_avatar: 'other.png', is_user: false,
+            mes: 'Manul:\nI am the character card.\n\n{{user}}:\nI am the selected persona.',
+        };
+        const { speakers } = buildSpeakerDirectory(context, message, settings);
+        const persona = speakers.find(item => item.kind === 'user');
+        const card = speakers.find(item => item.kind === 'character' && item.name === 'Manul');
+        assert.equal(persona.avatarFallback, '/thumbnail?type=persona&file=persona-cat.png');
+        assert.equal(card.avatar, 'manul-card.png');
+        const parts = buildMessageParts(context, { message, chatIndex: 0 }, settings);
+        assert.equal(parts.find(part => part.text.includes('character card'))?.speaker.id, card.id);
+        assert.equal(parts.find(part => part.text.includes('selected persona'))?.speaker.id, persona.id);
+    } finally {
+        if (previousDocument === undefined) delete globalThis.document;
+        else globalThis.document = previousDocument;
+    }
+});

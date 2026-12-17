@@ -17,10 +17,16 @@ export const DEFAULT_SETTINGS = Object.freeze({
     showCompanions: true,
     showCharacterSprites: true,
     showUserSprites: false,
+    userPortraitMode: 'full', // full | corner
+    useExpressionsClassifier: false, // optional SillyTavern Expressions classifier
+    partSfxEnabled: false,
+    partSfxVolume: 80,
     showAvatarFallback: true, // Legacy compatibility; missingSpriteFallback is authoritative when present.
     missingSpriteFallback: 'avatar', // avatar | placeholder | none
     fallbackToAnySprite: true,
     defaultExpression: 'neutral',
+    spriteScaleOverrides: '', // One `Speaker = 120%` rule per line.
+    spriteMaxHeight: 100,
     userSpriteFolder: '', // Empty means the current persona name, without a suffix.
     narratorName: 'Narrator',
     narratorSpriteFolder: 'Narrator',
@@ -166,6 +172,8 @@ export function loadSettings(context) {
     if (merged.layout === 'fullscreen') merged.layout = 'stage';
     merged.layout = layouts.includes(merged.layout) ? merged.layout : DEFAULT_SETTINGS.layout;
     merged.skin = merged.skin === 'inherit' ? 'inherit' : 'mists';
+    merged.userPortraitMode = ['full', 'corner'].includes(merged.userPortraitMode) ? merged.userPortraitMode : DEFAULT_SETTINGS.userPortraitMode;
+    merged.spriteScaleOverrides = String(merged.spriteScaleOverrides ?? '').slice(0, 8000);
     merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
     merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();
@@ -207,6 +215,8 @@ export function loadSettings(context) {
     const numericRanges = {
         inactiveBrightness: [0, 100, 48],
         spriteScale: [35, 200, 100],
+        spriteMaxHeight: [40, 100, 100],
+        partSfxVolume: [0, 100, 80],
         activeSpeakerScale: [100, 140, 103],
         focusTransition: [0, 1500, 320],
         entryDuration: [0, 1200, 260],
@@ -256,7 +266,7 @@ export function loadSettings(context) {
 
     const booleanKeys = [
         'keyboardNavigation', 'useSTFormatting', 'showHeader', 'showCompanions', 'showCharacterSprites',
-        'showUserSprites', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance', 'includeAsteriskText', 'quickRepliesExpanded', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent',
+        'showUserSprites', 'useExpressionsClassifier', 'partSfxEnabled', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance', 'includeAsteriskText', 'quickRepliesExpanded', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent',
         'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode', 'hideDialogueQuotes',
         'spriteShake', 'spriteJump', 'idleBreathing', 'spriteShadow', 'autoHideSprites', 'letterboxEnabled',
     ];

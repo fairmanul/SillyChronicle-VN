@@ -108,3 +108,24 @@ test('missing sprite fallback accepts avatar, placeholder and none modes', () =>
     assert.equal(none.missingSpriteFallback, 'none');
     assert.equal(loadSettings({ extensionSettings: { [EXTENSION_KEY]: { missingSpriteFallback: 'bogus' } } }).missingSpriteFallback, 'avatar');
 });
+
+
+test('loads new persona, sprite sizing, expression classifier and part audio settings safely', () => {
+    const defaults = loadSettings({ extensionSettings: {} });
+    assert.equal(defaults.userPortraitMode, 'full');
+    assert.equal(defaults.spriteMaxHeight, 100);
+    assert.equal(defaults.spriteScaleOverrides, '');
+    assert.equal(defaults.partSfxEnabled, false);
+    assert.equal(defaults.partSfxVolume, 80);
+    assert.equal(defaults.useExpressionsClassifier, false);
+
+    const changed = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        userPortraitMode: 'corner', spriteMaxHeight: 150, partSfxVolume: -1,
+        partSfxEnabled: true, useExpressionsClassifier: true,
+    } } });
+    assert.equal(changed.userPortraitMode, 'corner');
+    assert.equal(changed.spriteMaxHeight, 100);
+    assert.equal(changed.partSfxVolume, 0);
+    assert.equal(changed.partSfxEnabled, true);
+    assert.equal(changed.useExpressionsClassifier, true);
+});
