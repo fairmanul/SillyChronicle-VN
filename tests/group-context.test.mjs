@@ -347,3 +347,31 @@ test('allows a card-backed character with the same name as the persona and resol
         else globalThis.document = previousDocument;
     }
 });
+
+test('does not render the persona as a second card when the active character has the same display name', () => {
+    const context = makeGroupContext();
+    context.name1 = 'Laska';
+    context.name2 = 'Laska';
+    context.groups[0].members = ['laska-card.png'];
+    context.characters = [{ name: 'Laska', avatar: 'laska-card.png' }];
+    const message = { name: 'Laska', original_avatar: 'laska-card.png', is_user: false, mes: 'Laska:\n“Stay close.”' };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const active = speakers.find(item => item.kind === 'character' && item.name === 'Laska');
+    const cast = buildVisibleCast(context, message, active, settings);
+
+    assert.equal(cast.filter(item => item.name.toLocaleLowerCase() === 'laska').length, 1);
+    assert.equal(cast[0].kind, 'character', 'the currently speaking character keeps the primary portrait');
+});
+
+test('does not render a same-name character card beside the active user persona', () => {
+    const context = makeGroupContext();
+    context.name1 = 'Laska';
+    context.groups[0].members = ['laska-card.png'];
+    context.characters = [{ name: 'Laska', avatar: 'laska-card.png' }];
+    const message = { name: 'Laska', is_user: true, mes: 'I am here.' };
+    const { speakers, originalSpeaker } = buildSpeakerDirectory(context, message, settings);
+    const cast = buildVisibleCast(context, message, originalSpeaker, settings);
+
+    assert.equal(cast.filter(item => item.name.toLocaleLowerCase() === 'laska').length, 1);
+    assert.equal(cast[0].kind, 'user', 'the active persona keeps the primary portrait');
+});

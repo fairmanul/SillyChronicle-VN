@@ -1,10 +1,19 @@
-# Chronicle VN Reader 1.13.0
+# Chronicle VN Reader 1.14.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
 
+## 1.14.0: layout repair, cast deduplication and fixed persona portrait
+
+- Card portrait frames are clipped by the media viewport and no longer extend beyond the actor card when the sprite is scaled.
+- Hotkey capture is now a compact **Press** button beside the manual key field.
+- Fullscreen now has independent geometry for Cast Cards, Transcript, Stage and NVL. Cast Cards and Transcript use stable split panes; Stage and NVL retain their cinematic composition.
+- The former Chat layout is labelled **Transcript** and has a larger active-speaker rail with the sprite fitted to the full available height.
+- The visible cast is deduplicated by display name, with the active speaker taking priority over a same-name persona or character card.
+- Corner persona portraits are placed in their own floating layer. Choose one of four corners, overlay or reserve-space behaviour, independent width/height, and cover/contain/stretch fitting.
+
 ## 1.13.0: typewriter streaming, Blip voices and scene tags
 
-- Added character-by-character text reveal for Conversation, Chat, Stage and NVL. The global base interval and punctuation pauses are configurable. Clicking the dialogue or pressing Next once completes the current part; a second Next advances normally.
+- Added character-by-character text reveal for Cast Cards, Transcript, Stage and NVL. The global base interval and punctuation pauses are configurable. Clicking the dialogue or pressing Next once completes the current part; a second Next advances normally.
 - Added per-part speed markers: `[[SPEED: 2x]]`, `[[SPEED: 0.5x]]`, `[[FAST]]` and `[[SLOW]]`. Place a marker at the beginning of the part it should affect. Markers are removed before rendering.
 - Added a built-in synthesized Blip sound that follows the reveal. Its master volume, pitch and duration are configurable. Speaker profiles can set an individual pitch, volume and text interval (`Yar = 620Hz | 85% | 22ms`).
 - When Extension-Blip settings are available, Chronicle can read its saved `voiceMap` values for character text timing, volume, punctuation pauses and generated frequency range. Chronicle does not call Blip's private audio engine and does not play Blip's file-based audio assets; the reader uses its own Web Audio synthesizer. Chronicle-specific speaker profiles take priority.
@@ -55,7 +64,7 @@ Narrator:
 ## 1.12.0: presentation repair, persona portraits and optional audio
 
 - Reworked fullscreen Conversation and Chat geometry so they retain their card/grid layout instead of inheriting Stage's absolute-positioned dialogue rules. The compact Chat/Conversation placeholders are now square rather than tall vertical tiles.
-- Keyboard shortcuts can be captured directly: click **Press key**, press the desired key, and the binding is saved. Manual entry remains available; duplicate bindings are rejected and Escape cancels recording.
+- Keyboard shortcuts can be captured directly: click **Press**, press the desired key, and the binding is saved. Manual entry remains available; duplicate bindings are rejected and Escape cancels recording.
 - User personas and character cards with the same display name can coexist. The `{{user}}:` heading explicitly selects the persona, while the bare display-name heading selects the matching character card. Missing-sprite portrait fallback now also supports the user persona, and the active persona avatar is resolved from SillyTavern's selected persona control when available.
 - Added **Full figure** and **Corner portrait** placement for the user persona in Stage/NVL. The corner style crops the image to a close-up anchored at the upper corner.
 - Added global maximum sprite height and per-character scale overrides (`Name = 125%`, one rule per line), independently adjustable for portrait or 3:4 artwork.
@@ -192,7 +201,7 @@ The palette settings are local to Chronicle. They do not modify the user's Silly
 ## Reader layouts
 
 - **Conversation**: a compact cast rail beside the dialogue area.
-- **Chat**: a transcript-like dialogue panel with a sprite column.
+- **Transcript**: a transcript panel with a large active-speaker portrait rail and a compact companion strip.
 - **Stage**: character sprites layered over the scene, with dialogue below.
 - **NVL**: character sprites and scene remain visible behind a wide translucent text panel; panel width and opacity are configurable.
 - **Immersive fullscreen**: a separate toggle that expands the selected layout (Conversation, Chat, Stage or NVL) and retains the reader input bar and navigation controls.
@@ -257,7 +266,7 @@ Yar (admiration-0): That surprised me.
 <img="{{user}}_neutral">I disagree.
 ```
 
-The numeric suffix is an optional variant. An absent expression falls back to the configured default expression, `neutral`, `joy`, another available sprite when enabled, and finally the character-card portrait. The user's persona sprite has its own independent toggle and is pinned beside the scene when enabled. The virtual Narrator is only a dialogue attribution: it never gets a sprite/card/placeholder. For characters, Chronicle uses SillyTavern's normal display-name folder and also honours native Expression folder overrides stored by avatar filename (without extension).
+The numeric suffix is an optional variant. An absent expression falls back to the configured default expression, `neutral`, `joy`, another available sprite when enabled, and finally the character-card portrait. The user persona sprite has its own independent toggle. Full-figure mode includes it in the cast; Corner portrait moves it into a separate anchored overlay. Configure one of four corners, independent width and height, image fitting (cover/contain/stretch), and whether the portrait overlays the scene or reserves space so other sprites avoid it. The virtual Narrator is only a dialogue attribution: it never gets a sprite/card/placeholder. For characters, Chronicle uses SillyTavern's normal display-name folder and also honours native Expression folder overrides stored by avatar filename (without extension).
 
 ## Text rendering and input
 

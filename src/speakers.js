@@ -359,18 +359,28 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
 
     if (settings.autoHideSprites) companions = companions.filter(speaker => speaker.id === activeId);
 
-    // The active speaker always owns the first cast slot. Persona art is an
-    // additional sprite and must never replace the current speaker when the
-    // visible-cast limit is small (particularly maxCastSprites = 1).
+    // The active speaker owns the first slot. Character cards and the active
+    // persona can legitimately share a display name, but showing both creates
+    // a misleading duplicate portrait. Deduplicate by visible name as well as
+    // identity, always preserving the active speaker's sprite.
     const ordered = [];
-    if (activeAllowed) ordered.push(activeSpeaker);
-    for (const speaker of companions) {
-        if (!ordered.some(item => item.id === speaker.id)) ordered.push(speaker);
-    }
+    const seenIds = new Set();
+    const seenNames = new Set();
+    const pushUnique = speaker => {
+        if (!speaker || seenIds.has(speaker.id)) return;
+        const nameKey = normalize(speaker.name).replace(/\s+/g, ' ');
+        if (nameKey && seenNames.has(nameKey)) return;
+        seenIds.add(speaker.id);
+        if (nameKey) seenNames.add(nameKey);
+        ordered.push(speaker);
+    };
+
+    if (activeAllowed) pushUnique(activeSpeaker);
+    for (const speaker of companions) pushUnique(speaker);
 
     if (settings.showUserSprites) {
         const userSpeaker = speakers.find(speaker => speaker.kind === 'user');
-        if (userSpeaker && !ordered.some(item => item.id === userSpeaker.id)) ordered.push(userSpeaker);
+        pushUnique(userSpeaker);
     }
 
     const limit = Math.max(1, Number(settings.maxCastSprites) || 6);

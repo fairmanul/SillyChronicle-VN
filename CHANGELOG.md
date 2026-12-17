@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14.0
+
+- Fixed character-card portrait borders: the frame now belongs to the clipped media viewport rather than the transformed image, so sprite scaling cannot pull the border outside the card.
+- Reduced the hotkey recorder control to a narrow **Press** button, giving the editable key field more room.
+- Replaced conflicting historical fullscreen overrides with a final layout-isolated geometry layer. Cast Cards and Transcript use independent split layouts; Stage and NVL keep their scene overlays; all four share a bounded composer row.
+- Renamed the compact Chat presentation to **Transcript** in the UI and widened its speaker rail. The active speaker sprite now uses the full rail height, with companions confined to a smaller strip.
+- Prevented duplicate portraits when the active speaker and user persona share the same display name. The active speaker wins, whether it is a character or the persona.
+- Rebuilt the corner persona portrait as a separate overlay card, not a grid item. Added four-corner anchoring, independent width/height, cover/contain/stretch fitting, and Overlay/Reserve-space behavior across layouts.
+- Added regression tests for same-name cast deduplication, corner portrait configuration, frame clipping, compact hotkey capture, Transcript sizing, and all four fullscreen layout branches.
+
 ## 1.13.0
 
 - Added progressive text streaming with configurable character interval and punctuation pauses, including finish-current-part behavior when the user advances.
@@ -12,7 +22,7 @@
 
 ## 1.12.0 - portrait fallbacks, chat sizing, hotkey recording and part audio
 
-- Added one-click hotkey recording. Press **Press key**, tap a supported key, and the binding is saved immediately; manual `KeyboardEvent.code` entry remains available. Duplicate assignments are rejected during recording.
+- Added one-click hotkey recording. Press **Press**, tap a supported key, and the binding is saved immediately; manual `KeyboardEvent.code` entry remains available. Duplicate assignments are rejected during recording.
 - Fixed same-name persona/card resolution. A card-backed character can now coexist with a user persona of the same display name; bare headings select the character card, while `{{user}}:` explicitly selects the active persona.
 - Added active-persona portrait fallback through SillyTavern's selected persona thumbnail and enabled card/portrait fallback for user sprites when configured.
 - Added full-figure and cropped corner-portrait placement for the user persona in Stage/NVL scene layouts.

@@ -760,6 +760,11 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-sprite-scale', String(settings.spriteScale / 100));
         this.root.style.setProperty('--cvn-sprite-max-height', `${settings.spriteMaxHeight}%`);
         this.root.dataset.userPortrait = settings.userPortraitMode || 'full';
+        this.root.dataset.userPortraitPosition = settings.userPortraitPosition || 'top-right';
+        this.root.dataset.userPortraitPlacement = settings.userPortraitPlacement || 'overlay';
+        this.root.style.setProperty('--cvn-user-portrait-width', `${settings.userPortraitWidth ?? 24}%`);
+        this.root.style.setProperty('--cvn-user-portrait-height', `${settings.userPortraitHeight ?? 54}%`);
+        this.root.style.setProperty('--cvn-user-portrait-fit', settings.userPortraitFit || 'cover');
         this.root.style.setProperty('--cvn-sprite-fit', settings.spriteFit || 'contain');
         this.root.style.setProperty('--cvn-sprite-anchor', settings.spriteAnchor || 'bottom');
         this.root.dataset.spriteFit = settings.spriteFit || 'contain';
@@ -834,9 +839,12 @@ export class VNRenderer {
 
         this.castLayer.replaceChildren();
         this.actorNodes.clear();
+        this.castLayer.dataset.cornerUserPortrait = String(
+            settings.userPortraitMode === 'corner' && visibleActors.some(actor => actor.speaker.kind === 'user'),
+        );
         const activeSlot = createElement('div', 'cvn-active-actor-slot');
         const companionGrid = createElement('div', 'cvn-companion-grid');
-        const hasActive = visibleActors.some(actor => actor.isActive);
+        const hasActive = visibleActors.some(actor => actor.isActive && !(actor.speaker.kind === 'user' && settings.userPortraitMode === 'corner'));
         this.castLayer.dataset.castCount = String(visibleActors.length);
         this.castLayer.dataset.hasActive = String(hasActive);
         const companionCount = visibleActors.filter(actor => !actor.isActive).length;
@@ -853,6 +861,8 @@ export class VNRenderer {
             nodes.card.classList.toggle('is-speaking', actor.isActive);
             nodes.card.classList.toggle('is-companion', !actor.isActive);
             nodes.card.classList.toggle('is-user-sprite', actor.speaker.kind === 'user');
+            const isCornerPersona = actor.speaker.kind === 'user' && settings.userPortraitMode === 'corner';
+            nodes.card.classList.toggle('is-corner-persona', isCornerPersona);
             nodes.card.classList.toggle('is-card-portrait', actor.sprite?.source === 'avatar');
             nodes.card.classList.toggle('is-sprite-fallback', actor.sprite?.source === 'sprite-fallback');
             nodes.card.classList.toggle('has-enter', actor.isActive && speakerChanged && settings.spriteEntrance && settings.entryDuration > 0);
@@ -906,9 +916,17 @@ export class VNRenderer {
                 showPlaceholder(false);
             }
 
-            (actor.isActive ? activeSlot : companionGrid).append(nodes.card);
+            if (isCornerPersona) {
+                // A corner persona is a separate overlay layer, not another
+                // grid item. This prevents it from shrinking the active sprite
+                // or creating an empty companion-grid cell.
+                this.castLayer.append(nodes.card);
+            } else {
+                (actor.isActive ? activeSlot : companionGrid).append(nodes.card);
+            }
             this.actorNodes.set(actor.speaker.id, nodes);
         }
+        this.castLayer.dataset.activeSlotEmpty = String(activeSlot.childElementCount === 0);
         if (activeSlot.childElementCount) this.castLayer.append(activeSlot);
         if (companionGrid.childElementCount) this.castLayer.append(companionGrid);
         refreshCastEmptyState();

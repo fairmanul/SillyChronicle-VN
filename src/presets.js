@@ -9,6 +9,7 @@ export const PRESET_KEYS = Object.freeze([
     'applySpeakerNameColors', 'applyDialogueTextColor', 'speakerNameColor', 'dialogueTextColor',
     'dialogueFontScale', 'dialogueLineHeight', 'speakerColorOverrides',
     'focusMode', 'inactiveBrightness', 'spriteScale', 'spriteFit', 'spriteAnchor', 'activeSpeakerScale', 'focusTransition',
+    'userPortraitMode', 'userPortraitPosition', 'userPortraitPlacement', 'userPortraitWidth', 'userPortraitHeight', 'userPortraitFit',
     'spriteEntrance', 'entryDuration', 'spriteShake', 'shakeStrength', 'shakeSpeed',
     'spriteJump', 'jumpHeight', 'jumpSpeed', 'idleBreathing', 'spriteShadow', 'transitionSpeed',
     'worldBrightness', 'worldContrast', 'worldGrayscale', 'worldHue', 'worldInvert',

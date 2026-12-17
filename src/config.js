@@ -18,6 +18,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
     showCharacterSprites: true,
     showUserSprites: false,
     userPortraitMode: 'full', // full | corner
+    userPortraitPosition: 'top-right', // top-left | top-right | bottom-left | bottom-right
+    userPortraitPlacement: 'overlay', // overlay | reserve
+    userPortraitWidth: 24,
+    userPortraitHeight: 54,
+    userPortraitFit: 'cover', // cover | contain | fill
     useExpressionsClassifier: false, // optional SillyTavern Expressions classifier
     partSfxEnabled: false,
     partSfxVolume: 80,
@@ -185,6 +190,9 @@ export function loadSettings(context) {
     merged.layout = layouts.includes(merged.layout) ? merged.layout : DEFAULT_SETTINGS.layout;
     merged.skin = merged.skin === 'inherit' ? 'inherit' : 'mists';
     merged.userPortraitMode = ['full', 'corner'].includes(merged.userPortraitMode) ? merged.userPortraitMode : DEFAULT_SETTINGS.userPortraitMode;
+    merged.userPortraitPosition = ['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(merged.userPortraitPosition) ? merged.userPortraitPosition : DEFAULT_SETTINGS.userPortraitPosition;
+    merged.userPortraitPlacement = ['overlay', 'reserve'].includes(merged.userPortraitPlacement) ? merged.userPortraitPlacement : DEFAULT_SETTINGS.userPortraitPlacement;
+    merged.userPortraitFit = ['cover', 'contain', 'fill'].includes(merged.userPortraitFit) ? merged.userPortraitFit : DEFAULT_SETTINGS.userPortraitFit;
     merged.spriteScaleOverrides = String(merged.spriteScaleOverrides ?? '').slice(0, 8000);
     merged.speakerBlipOverrides = String(merged.speakerBlipOverrides ?? '').slice(0, 8000);
     merged.sceneBackgroundMap = String(merged.sceneBackgroundMap ?? '').slice(0, 8000);
@@ -230,6 +238,8 @@ export function loadSettings(context) {
         inactiveBrightness: [0, 100, 48],
         spriteScale: [35, 200, 100],
         spriteMaxHeight: [40, 100, 100],
+        userPortraitWidth: [10, 45, DEFAULT_SETTINGS.userPortraitWidth],
+        userPortraitHeight: [20, 85, DEFAULT_SETTINGS.userPortraitHeight],
         partSfxVolume: [0, 100, 80],
         streamingCharacterDelay: [0, 150, 22],
         streamingCommaPause: [0, 800, 70],

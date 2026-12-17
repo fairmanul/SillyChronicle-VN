@@ -277,3 +277,43 @@ test('runs optional expression classification lazily for the selected page', () 
     assert.match(renderer, /expressionText: section\.text/);
     assert.doesNotMatch(renderer, /const classified = await this\.classifySpeakerExpression\(item, section\)/);
 });
+
+test('fixed persona portrait is a separate corner overlay rather than a companion-grid item', () => {
+    assert.match(renderer, /isCornerPersona = actor\.speaker\.kind === 'user' && settings\.userPortraitMode === 'corner'/);
+    assert.match(renderer, /if \(isCornerPersona\)\s*\{[\s\S]*?this\.castLayer\.append\(nodes\.card\)/);
+    assert.match(renderer, /dataset\.cornerUserPortrait/);
+    assert.match(css, /data-user-portrait="corner"\] \.cvn-actor\.is-corner-persona\s*\{/);
+    assert.match(css, /data-user-portrait-placement="reserve"/);
+    assert.match(css, /data-user-portrait-position="top-left"/);
+    assert.match(css, /data-user-portrait-position="bottom-right"/);
+});
+
+test('card portrait frame is attached to the clipped media viewport, not the scaled image', () => {
+    const frameRules = [...css.matchAll(/\.cvn-actor\.is-card-portrait \.cvn-actor-media\s*\{([^}]*)\}/gs)];
+    const imageRules = [...css.matchAll(/\.cvn-actor\.is-card-portrait \.cvn-actor-image\s*\{([^}]*)\}/gs)];
+    const frame = frameRules.at(-1)?.[1] ?? '';
+    const image = imageRules.at(-1)?.[1] ?? '';
+    assert.match(frame, /overflow:\s*hidden/);
+    assert.match(frame, /border:/);
+    assert.match(image, /border:\s*0\s*!important/);
+});
+
+test('hotkey capture button is a compact Press control', () => {
+    assert.match(app, /data-capture-key="\$\{key\}">Press</);
+    assert.match(css, /\.cvn-capture-hotkey\s*\{[^}]*width:\s*54px[^}]*min-width:\s*54px/s);
+});
+
+test('Transcript mode reserves a wide speaker rail and gives the active sprite the full rail height', () => {
+    assert.match(app, /Transcript · large speaker portrait \+ reading pane/);
+    assert.match(css, /data-layout="chat"\] \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(240px,\s*40%\)/s);
+    assert.match(css, /data-layout="chat"\] \.cvn-active-actor-slot > \.cvn-actor \.cvn-actor-media\s*\{[^}]*height:\s*100%/s);
+    assert.match(css, /data-layout="chat"\] \.cvn-active-actor-slot > \.cvn-actor \.cvn-actor-image\s*\{[^}]*object-fit:\s*var\(--cvn-sprite-fit/s);
+});
+
+test('fullscreen geometry is isolated per layout and uses a two-row viewport plus composer', () => {
+    assert.match(css, /#chronicle-vn-overlay\.is-immersive\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\) auto/s);
+    assert.match(css, /is-immersive\[data-layout="conversation"\] > \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.08fr\)/s);
+    assert.match(css, /is-immersive\[data-layout="chat"\] > \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(320px,\s*40%\)/s);
+    assert.match(css, /is-immersive\[data-layout="stage"\] \.cvn-main > \.cvn-dialogue/);
+    assert.match(css, /is-immersive\[data-layout="nvl"\] \.cvn-main > \.cvn-dialogue/);
+});

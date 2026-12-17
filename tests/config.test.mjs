@@ -155,3 +155,27 @@ test('loads typewriter, Blip and scene-tag defaults and clamps persisted values'
     assert.match(changed.speakerBlipOverrides, /Yar/);
     assert.match(changed.sceneBackgroundMap, /tavern/);
 });
+
+test('validates fixed persona portrait placement, sizing and crop settings', () => {
+    const defaults = loadSettings({ extensionSettings: {} });
+    assert.equal(defaults.userPortraitPosition, 'top-right');
+    assert.equal(defaults.userPortraitPlacement, 'overlay');
+    assert.equal(defaults.userPortraitWidth, 24);
+    assert.equal(defaults.userPortraitHeight, 54);
+    assert.equal(defaults.userPortraitFit, 'cover');
+
+    const changed = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        userPortraitMode: 'corner',
+        userPortraitPosition: 'bottom-left',
+        userPortraitPlacement: 'reserve',
+        userPortraitWidth: 99,
+        userPortraitHeight: 10,
+        userPortraitFit: 'stretch',
+    } } });
+    assert.equal(changed.userPortraitMode, 'corner');
+    assert.equal(changed.userPortraitPosition, 'bottom-left');
+    assert.equal(changed.userPortraitPlacement, 'reserve');
+    assert.equal(changed.userPortraitWidth, 45);
+    assert.equal(changed.userPortraitHeight, 20);
+    assert.equal(changed.userPortraitFit, 'cover');
+});

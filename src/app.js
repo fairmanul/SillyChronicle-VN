@@ -35,7 +35,7 @@ function makeText(id, label, key, placeholder = '') {
 }
 
 function makeHotkey(id, label, key, placeholder = '') {
-    return `<div class="cvn-control cvn-hotkey-control"><label for="${id}">${label}</label><div class="cvn-hotkey-row"><input id="${id}" type="text" data-setting="${key}" placeholder="${placeholder}" autocomplete="off"><button class="menu_button cvn-capture-hotkey" type="button" data-capture-key="${key}">Press key</button></div><small class="cvn-hotkey-status" aria-live="polite"></small></div>`;
+    return `<div class="cvn-control cvn-hotkey-control"><label for="${id}">${label}</label><div class="cvn-hotkey-row"><input id="${id}" type="text" data-setting="${key}" placeholder="${placeholder}" autocomplete="off"><button class="menu_button cvn-capture-hotkey" type="button" data-capture-key="${key}">Press</button></div><small class="cvn-hotkey-status" aria-live="polite"></small></div>`;
 }
 
 function makeSelect(id, label, key, options) {
@@ -118,7 +118,7 @@ function makeSettingsMarkup() {
                         <label for="cvn-layout">Presentation</label>
                         <select id="cvn-layout" data-setting="layout">
                             <option value="conversation">Cast cards · active portrait + companion grid</option>
-                            <option value="chat">Chat · compact transcript-style reading</option>
+                            <option value="chat">Transcript · large speaker portrait + reading pane</option>
                             <option value="stage">VN stage · layered character sprites</option>
                             <option value="nvl">NVL · translucent text over the scene</option>
                         </select>
@@ -191,8 +191,29 @@ function makeSettingsMarkup() {
                     ${makeCheckbox('cvn-show-user-sprites', 'Show my persona sprite beside the scene', 'showUserSprites')}
                     ${makeSelect('cvn-user-portrait-mode', 'My persona sprite placement', 'userPortraitMode', [
                         { value: 'full', label: 'Full figure in the cast' },
-                        { value: 'corner', label: 'Corner portrait · cropped close-up' },
+                        { value: 'corner', label: 'Fixed corner portrait · close-up' },
                     ])}
+                    <details class="cvn-settings-subsection" open>
+                        <summary>Fixed persona portrait</summary>
+                        ${makeSelect('cvn-user-portrait-position', 'Screen corner', 'userPortraitPosition', [
+                            { value: 'top-left', label: 'Top left' },
+                            { value: 'top-right', label: 'Top right' },
+                            { value: 'bottom-left', label: 'Bottom left' },
+                            { value: 'bottom-right', label: 'Bottom right' },
+                        ])}
+                        ${makeSelect('cvn-user-portrait-placement', 'Layout behaviour', 'userPortraitPlacement', [
+                            { value: 'overlay', label: 'Overlay · floats above the scene' },
+                            { value: 'reserve', label: 'Reserve space · keep other sprites clear' },
+                        ])}
+                        ${makeRange('cvn-user-portrait-width', 'Portrait width', 'userPortraitWidth', 10, 45, 1, '%')}
+                        ${makeRange('cvn-user-portrait-height', 'Portrait height', 'userPortraitHeight', 20, 85, 1, '%')}
+                        ${makeSelect('cvn-user-portrait-fit', 'Portrait crop', 'userPortraitFit', [
+                            { value: 'cover', label: 'Cover · fill the frame' },
+                            { value: 'contain', label: 'Contain · show the whole image' },
+                            { value: 'fill', label: 'Stretch · fill both dimensions' },
+                        ])}
+                        <p class="cvn-help">The corner portrait is pinned to the selected corner in every layout. Overlay floats over the scene; Reserve space shifts the cast away from it. Width and height are independent so you can make a close-up or a narrow half-body portrait.</p>
+                    </details>
                     ${makeSelect('cvn-missing-sprite-fallback', 'When no sprite or expression is available', 'missingSpriteFallback', [
                         { value: 'avatar', label: 'Use the character/persona portrait' },
                         { value: 'placeholder', label: 'Use the initials placeholder' },
