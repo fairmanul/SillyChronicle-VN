@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.18.0: technical markup and tracker filtering
+
+- Added configurable pre-parser filtering for fenced HTML/CSS/JavaScript/XML blocks, standalone CSS rules, embedded utility elements (`style`, `script`, `iframe`, `object`, `noscript`, and related tags), hidden markup, tracking pixels and common analytics/beacon widgets.
+- Added user-defined ignore terms matched against HTML classes, IDs, data attributes and resource URLs.
+- Filtering also runs on SillyTavern-formatted output before VN pagination, preventing utility markup from becoming many separate dialogue parts.
+- Ordinary semantic HTML formatting such as paragraphs, emphasis, links and story images remains intact. The original chat message is never modified.
+- All filters can be individually disabled in **Ignore technical markup and trackers** settings.
+
 ## 1.17.0
 - Added **Go to first message** navigation in the ordinary footer and immersive reader toolbar. It returns to the first message and its first page in one action, with boundary-aware disabled states.
 - Moved the Chat transcript-style explanation into the presentation selector label and removed the separate help paragraph below the selector.

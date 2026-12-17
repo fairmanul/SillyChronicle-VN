@@ -1,3 +1,5 @@
+import { stripMarkupNoise } from './markup-filter.js';
+
 /**
  * Read-only parser for temporary Visual Novel presentation pages.
  *
@@ -177,7 +179,7 @@ function appendSection(sections, section) {
  * recognised as headings, so ordinary prose containing a colon is not split.
  */
 export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options = {}) {
-    const source = normalizeBlockMarkup(sourceText);
+    const source = normalizeBlockMarkup(stripMarkupNoise(sourceText, options.settings ?? {}));
     if (!source.trim()) return [];
 
     const labels = buildSpeakerLabels(speakers);
@@ -290,7 +292,7 @@ export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'n
 }
 
 export function buildPresentationParts(message, messageIndex, fallbackSpeaker, speakers, settings = {}, options = {}) {
-    const parsed = parseSpeakerParts(message?.mes ?? '', fallbackSpeaker, speakers, options);
+    const parsed = parseSpeakerParts(message?.mes ?? '', fallbackSpeaker, speakers, { ...options, settings });
     const parts = [];
 
     for (const [sectionIndex, section] of parsed.entries()) {

@@ -141,6 +141,16 @@ function makeSettingsMarkup() {
                     ${makeRange('cvn-nvl-opacity', 'NVL dialogue panel opacity', 'nvlPanelOpacity', 0, 100, 1, '%')}
                     ${makeRange('cvn-nvl-width', 'NVL dialogue panel width', 'nvlPanelWidth', 55, 100, 1, '%')}
                     ${makeCheckbox('cvn-use-st-formatting', 'Render with SillyTavern formatting (Regex, Markdown and sanitized HTML)', 'useSTFormatting')}
+                    <details class="cvn-settings-subsection" open>
+                        <summary>Ignore technical markup and trackers</summary>
+                        ${makeCheckbox('cvn-ignore-markup-code', 'Ignore fenced HTML / CSS / JavaScript / XML code blocks', 'ignoreMarkupCodeBlocks')}
+                        ${makeCheckbox('cvn-ignore-markup-utility', 'Ignore embedded utility HTML (style, script, iframe, tracker templates, etc.)', 'ignoreMarkupUtilityElements')}
+                        ${makeCheckbox('cvn-ignore-hidden-trackers', 'Ignore hidden elements, tracking pixels and analytics widgets', 'ignoreHiddenTrackerElements')}
+                        ${makeCheckbox('cvn-ignore-standalone-css', 'Ignore standalone CSS rule blocks, even when not fenced', 'ignoreStandaloneCssBlocks')}
+                        ${makeCheckbox('cvn-ignore-html-comments', 'Ignore HTML comments', 'ignoreHtmlComments')}
+                        ${makeTextarea('cvn-ignored-markup-tokens', 'Extra tracker / markup terms to ignore', 'ignoredMarkupTokens', 'my-tracker, analytics-widget, custom-beacon', 2)}
+                        <p class="cvn-help">Filtering happens before Chronicle splits a message into VN parts, so removed CSS/HTML blocks cannot create dozens of empty pages. Ordinary story formatting such as bold, italics, links, images and paragraphs is preserved. Extra terms are matched in HTML class, id, data attributes and resource URLs; separate multiple terms with commas or new lines. Add <code>data-cvn-ignore=\"true\"</code> to an HTML element to explicitly ignore that element and its contents. The original SillyTavern message is never changed.</p>
+                    </details>
                     ${makeCheckbox('cvn-show-header', 'Show reader title and counters', 'showHeader')}
                     ${makeCheckbox('cvn-show-speaker-name', 'Show speaker name plate', 'showSpeakerName')}
                     ${makeSelect('cvn-narration-mode', 'Unquoted character text', 'narrationMode', [

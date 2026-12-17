@@ -9,7 +9,8 @@ This document describes the extension's runtime boundaries and the invariants th
 | `index.js` | SillyTavern lifecycle entry point | Defers UI work until the app is initialized; owns activation/deactivation. |
 | `src/app.js` | Settings panel, controller, navigation and input forwarding | Uses SillyTavern's native send handler; owns event listener cleanup. |
 | `src/config.js` | Defaults, persistence, validation and keyboard bindings | Empty shortcut strings are meaningful and must remain empty. |
-| `src/parser.js` | Speaker-heading parsing, expression markers and temporary parts | Pure parsing only; never writes to chat messages. |
+| `src/parser.js` | Speaker-heading parsing, expression markers and temporary parts | Pure parsing only; never writes to chat messages. Runs markup filtering before speaker parsing. |
+| `src/markup-filter.js` | Configurable removal of non-story HTML/CSS/JS blocks, hidden widgets and trackers | Conservative allow-by-default for ordinary story formatting; filters only detached presentation text and never rewrites history. |
 | `src/dialogue-formatting.js` | Quote-aware narration and asterisk-thought segmentation | Operates on cloned/temporary formatted fragments. |
 | `src/speakers.js` | Group members, message owners, persona and card-library speaker lookup | Uses avatar IDs/card names; Narrator is never a visual actor. |
 | `src/sprites.js` | Sprite-folder lookup and expression variant selection | Uses the SillyTavern sprite endpoint; caches folder responses. |
@@ -28,14 +29,22 @@ This document describes the extension's runtime boundaries and the invariants th
 ## Data flow
 
 1. `app.js` obtains the SillyTavern context and reads the current `chat`, character library, group and persona information.
-2. `parser.js` builds temporary speaker-labelled sections from the stored message text.
-3. `speakers.js` resolves each speaker to a character card, group member, persona or Narrator identity.
-4. `dialogue-formatting.js` segments quote-aware dialogue, narration and asterisk thoughts. Formatted parts are temporary DOM fragments.
-5. `sprites.js` resolves a requested expression/variant, then the configured fallback path.
-6. `renderer.js` displays the current message/part and cast. NVL obtains the visible prefix for the current message from `nvl.js`.
-7. `presentation-directives.js` removes per-part speed/background/SFX tags before formatting; `streaming.js` reveals only the currently selected page after the formatted DOM is built. The underlying chat array and its message objects remain read-only inputs.
+2. `markup-filter.js` removes configured code fences, standalone CSS, utility HTML, hidden elements and tracker fragments from a temporary copy of the message text.
+3. `parser.js` builds temporary speaker-labelled sections from the filtered text.
+4. `speakers.js` resolves each speaker to a character card, group member, persona or Narrator identity.
+5. `dialogue-formatting.js` segments quote-aware dialogue, narration and asterisk thoughts. Formatted parts are temporary DOM fragments.
+6. `sprites.js` resolves a requested expression/variant, then the configured fallback path.
+7. `renderer.js` formats the selected part, runs the markup filter again on SillyTavern's formatted output, then paginates and displays the temporary result. NVL obtains the visible prefix for the current message from `nvl.js`.
+8. `presentation-directives.js` removes per-part speed/background/SFX tags before formatting; `streaming.js` reveals only the currently selected page after the formatted DOM is built. The underlying chat array and its message objects remain read-only inputs.
 
 ## Core invariants
+
+### Technical markup filtering is presentation-only
+
+- `stripMarkupNoise()` runs before speaker parsing and again after SillyTavern's formatter, before VN pagination.
+- Fenced HTML/CSS/JavaScript/XML, standalone CSS rules, utility tags, hidden/tracker elements and user-defined ignore terms are independently configurable.
+- Preserve ordinary semantic story markup, including paragraphs, emphasis, links and images. Do not remove arbitrary `<div>` or `<span>` content unless a hidden/tracker rule or user-defined token matches it.
+- Filtering operates on temporary strings/HTML only. Never assign the filtered result back to `context.chat` or a message object.
 
 ### Chat history is never rewritten
 

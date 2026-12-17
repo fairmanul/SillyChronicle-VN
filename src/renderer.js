@@ -9,6 +9,7 @@ import { resolveSpeakerScale } from './sprite-settings.js';
 import { extractPresentationDirectives } from './presentation-directives.js';
 import { startTextReveal } from './streaming.js';
 import { BlipSynth, resolveSpeakerBlipProfile } from './blip.js';
+import { stripMarkupNoise } from './markup-filter.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
@@ -987,6 +988,7 @@ export class VNRenderer {
         let html = '';
         try {
             html = formatPresentationPart(context, section, message);
+            html = stripMarkupNoise(html, settings);
             html = annotateAsteriskThoughts(html, section.text);
         } catch (error) {
             console.warn('[Chronicle VN] SillyTavern formatting failed; using plain text for this section.', error);

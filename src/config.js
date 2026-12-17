@@ -13,6 +13,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
     previousMessageKey: 'PageUp',
     nextMessageKey: 'PageDown',
     useSTFormatting: true,
+    ignoreMarkupCodeBlocks: true,
+    ignoreMarkupUtilityElements: true,
+    ignoreHiddenTrackerElements: true,
+    ignoreStandaloneCssBlocks: true,
+    ignoreHtmlComments: true,
+    ignoredMarkupTokens: '',
     showHeader: true,
     showCompanions: true,
     showCharacterSprites: true,
@@ -203,6 +209,7 @@ export function loadSettings(context) {
     merged.spriteScaleOverrides = String(merged.spriteScaleOverrides ?? '').slice(0, 8000);
     merged.speakerBlipOverrides = String(merged.speakerBlipOverrides ?? '').slice(0, 8000);
     merged.sceneBackgroundMap = String(merged.sceneBackgroundMap ?? '').slice(0, 8000);
+    merged.ignoredMarkupTokens = String(merged.ignoredMarkupTokens ?? '').slice(0, 2000);
     merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
     merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();
@@ -301,7 +308,8 @@ export function loadSettings(context) {
     }
 
     const booleanKeys = [
-        'keyboardNavigation', 'useSTFormatting', 'showHeader', 'showCompanions', 'showCharacterSprites',
+        'keyboardNavigation', 'useSTFormatting', 'ignoreMarkupCodeBlocks', 'ignoreMarkupUtilityElements',
+        'ignoreHiddenTrackerElements', 'ignoreStandaloneCssBlocks', 'ignoreHtmlComments', 'showHeader', 'showCompanions', 'showCharacterSprites',
         'showUserSprites', 'useExpressionsClassifier', 'partSfxEnabled', 'streamingEnabled', 'streamingBlipEnabled', 'useBlipExtensionProfiles', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance', 'includeAsteriskText', 'quickRepliesExpanded', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent',
         'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode', 'hideDialogueQuotes', 'hideMarkdownMarkers',
         'spriteShake', 'spriteJump', 'idleBreathing', 'spriteShadow', 'autoHideSprites', 'letterboxEnabled',

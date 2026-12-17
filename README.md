@@ -1,6 +1,14 @@
-# Chronicle VN Reader 1.17.0
+# Chronicle VN Reader 1.18.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.18.0: technical markup and tracker filtering
+
+- Added configurable filtering for fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, utility HTML elements such as `style`, `script` and `iframe`, hidden elements, tracking pixels and common analytics/beacon widgets.
+- Added custom ignore terms matched against HTML classes, IDs, `data-*` attributes and resource URLs.
+- Filtering runs before speaker parsing and again after SillyTavern formatting, before VN pagination. Technical blocks therefore do not create many empty or CSS-only pages.
+- Ordinary story formatting (paragraphs, emphasis, links and images) is preserved. Filtering only affects the temporary reader presentation; original chat history remains unchanged.
+- Each filter is individually configurable under **Ignore technical markup and trackers**.
 
 ## 1.17.0: first-message navigation, unified controls and wider Chat transcript
 
@@ -106,6 +114,10 @@ We are expected.
 ```
 
 Chronicle's part SFX and typewriter Blip are self-contained. They do not invoke undocumented `Extension-Audio` or `Extension-Blip` playback APIs. Dynamic Audio/Extension-Audio can continue to manage background music and ambient layers; avoid assigning the same one-shot cue in both extensions if you do not want duplicate playback. Extension-Blip still handles native SillyTavern chat messages, while Chronicle renders temporary reader pages. When its saved `voiceMap` is visible in SillyTavern's extension settings, Chronicle reuses compatible profile values, but it synthesizes its own short Blip sound and does not load Blip's audio files. Blip's native message sounds may still overlap with Chronicle part SFX depending on its trigger configuration.
+
+### Technical markup filtering (1.18.0)
+
+The reader can ignore fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, embedded utility elements (`style`, `script`, `iframe`, tracking templates), hidden elements, 1×1 tracking pixels and common analytics/beacon widgets before splitting content into VN parts. Extra ignore terms can be entered as comma- or newline-separated values and are matched against HTML classes, IDs, data attributes and resource URLs. Ordinary story HTML (paragraphs, emphasis, links and images) remains available. Filtering is presentation-only and never modifies the original chat history. Each filter is individually configurable under **Ignore technical markup and trackers**.
 
 ## Core layout and navigation update (1.11.0)
 
