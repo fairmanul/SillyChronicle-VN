@@ -2,6 +2,20 @@ function normalize(value) {
     return String(value ?? '').trim().toLocaleLowerCase();
 }
 
+function parseIgnoredSpeakerKeys(value) {
+    return new Set((Array.isArray(value) ? value : String(value ?? '').split(/[\n,;]+/))
+        .map(item => normalize(item))
+        .filter(Boolean));
+}
+
+function isIgnoredSpeaker(speaker, ignoredNames) {
+    return ignoredNames.has(normalize(speaker?.name)) || ignoredNames.has(normalize(speaker?.id));
+}
+
+function escapeRegex(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function withoutExtension(value) {
     return String(value ?? '').replace(/\.[^/.]+$/, '');
 }
@@ -172,17 +186,71 @@ function cardByName(context, name, preferredAvatar = '') {
 export function extractSpeakerHeadingNames(source) {
     const normalizedSource = String(source ?? '')
         .replace(/<br\s*\/?\s*>/gi, '\n')
-        .replace(/<\/(?:p|div|blockquote)\s*>/gi, '\n');
+        .replace(/<\/(?:p|blockquote)\s*>/gi, '\n');
     const names = [];
     const labelPattern = /^\s*(?:\*\*|__|\*|_)?\s*\[?([\p{L}\p{N}][\p{L}\p{M}\p{N}'’._ -]{0,59}?)\]?\s*(?:\(([^)\r\n]{1,40})\)|\[([^\]\r\n]{1,40})\])?\s*(?:\*\*|__|\*|_)?\s*[:：]\s*/u;
     const standalonePattern = /^\s*(?:\*\*|__|\*|_)?\s*\[?([\p{L}\p{N}][\p{L}\p{M}\p{N}'’._ -]{0,59}?)\]?(?:\s*(?:\(([^)\r\n]{1,40})\)|\[([^\]\r\n]{1,40})\]))?\s*(?:\*\*|__|\*|_)?\s*$/u;
+    const divStack = [];
     for (const line of normalizedSource.split(/\r\n|\r|\n/)) {
+        let insideYanooc = divStack.some(item => item.yanooc);
+        for (const match of line.matchAll(/<\s*(\/?)\s*div\b([^>]*)>/gi)) {
+            if (match[1]) {
+                if (divStack.length) divStack.pop();
+            } else {
+                const classMatch = match[2].match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+                const classes = classMatch?.[1] ?? classMatch?.[2] ?? classMatch?.[3] ?? '';
+                const isYanooc = /(?:^|[\s_-])yanooc(?:$|[\s_-])/i.test(classes);
+                insideYanooc ||= isYanooc;
+                divStack.push({ yanooc: isYanooc || divStack.some(item => item.yanooc) });
+            }
+        }
+        if (insideYanooc) continue;
         const clean = line.replace(/<[^>]*>/g, '');
         const match = clean.match(labelPattern) || clean.match(standalonePattern);
         const name = match?.[1]?.trim();
         if (name && !names.some(item => normalize(item) === normalize(name))) names.push(name);
     }
     return names;
+}
+
+function containsSpeakerTag(source, tagName) {
+    const escaped = escapeRegex(tagName);
+    return new RegExp(`<\\s*${escaped}(?::[a-z0-9_-]+)?(?=\\s|>)`, 'i').test(String(source ?? ''));
+}
+
+function containsNamedSpriteMarker(source, speakerName) {
+    const escaped = escapeRegex(speakerName);
+    return new RegExp(`<img\\s*(?:=\\s*|\\s+src\\s*=\\s*)["']?${escaped}_`, 'i').test(String(source ?? ''));
+}
+
+function extractSpeakerTagAliasTargets(source, aliases) {
+    const targets = [];
+    for (const line of String(aliases ?? '').split(/\r?\n/)) {
+        const separator = line.indexOf('=');
+        if (separator < 1) continue;
+        const speakerName = line.slice(0, separator).trim();
+        const names = line.slice(separator + 1).split(/[,;]+/).map(value => value.trim()).filter(Boolean);
+        if (names.some(name => containsSpeakerTag(source, name))) targets.push(speakerName);
+    }
+    return targets;
+}
+
+function referencedMarkupSpeakerNames(source, context, settings) {
+    const value = String(source ?? '');
+    const names = new Set(extractSpeakerTagAliasTargets(value, settings?.speakerTagAliases));
+    const tagBases = new Set();
+    for (const match of value.matchAll(/<\s*([a-z][\w:-]*)\b[^>]*>/gi)) {
+        const tagName = match[1].split(':', 1)[0];
+        if (tagName && !['div', 'span', 'p', 'img', 'br', 'style', 'script', 'a', 'strong', 'em', 'b', 'i'].includes(tagName.toLowerCase())) {
+            tagBases.add(normalize(tagName));
+        }
+    }
+    for (const card of charactersOf(context)) {
+        const name = String(card?.name ?? '').trim();
+        if (!name) continue;
+        if (tagBases.has(normalize(name)) || containsNamedSpriteMarker(value, name)) names.add(name);
+    }
+    return [...names];
 }
 
 function makeCardSpeaker(context, card, settings) {
@@ -294,6 +362,18 @@ export function buildSpeakerDirectory(context, message, settings) {
         add(makeCardSpeaker(context, card, settings));
     }
 
+    // Named sprite markers and custom speaker tags can reference a card that is
+    // not a current group member. Resolve those references before parsing so a
+    // marker can update the target actor's expression without changing who speaks.
+    for (const referencedName of referencedMarkupSpeakerNames(message?.mes, context, settings)) {
+        if (normalize(referencedName) === normalize(narratorName)) continue;
+        if (speakers.some(item => item.kind === 'character' && normalize(item.name) === normalize(referencedName))) continue;
+        const card = cardByName(context, referencedName, ownerAvatar);
+        if (!card) continue;
+        if (group && group.members?.includes(card.avatar) && disabledMembers.has(card.avatar)) continue;
+        add(makeCardSpeaker(context, card, settings));
+    }
+
     for (const name of splitNames(settings.extraSpeakerNames)) {
         if (speakers.some(item => normalize(item.name) === normalize(name))) continue;
         const card = cardByName(context, name, ownerAvatar);
@@ -342,13 +422,16 @@ export function buildSpeakerDirectory(context, message, settings) {
  */
 export function buildVisibleCast(context, message, activeSpeaker, settings) {
     const { speakers } = buildSpeakerDirectory(context, message, settings);
-    const activeId = activeSpeaker?.id;
-    const activeIsUser = activeSpeaker?.kind === 'user';
-    const activeAllowed = Boolean(activeSpeaker && activeSpeaker.kind !== 'narrator'
+    const ignoredNames = parseIgnoredSpeakerKeys(settings?.ignoredSpeakerNames);
+    const visibleSpeakers = speakers.filter(speaker => !isIgnoredSpeaker(speaker, ignoredNames));
+    const visibleActiveSpeaker = activeSpeaker && !isIgnoredSpeaker(activeSpeaker, ignoredNames) ? activeSpeaker : null;
+    const activeId = visibleActiveSpeaker?.id;
+    const activeIsUser = visibleActiveSpeaker?.kind === 'user';
+    const activeAllowed = Boolean(visibleActiveSpeaker && visibleActiveSpeaker.kind !== 'narrator'
         && (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites));
 
     let companions = settings.showCompanions
-        ? speakers.filter(speaker => {
+        ? visibleSpeakers.filter(speaker => {
             if (speaker.kind === 'user' || speaker.kind === 'narrator') return false;
             if (speaker.id?.startsWith('extra:') || speaker.id?.startsWith('message-owner:')) {
                 return speaker.id === activeId;
@@ -375,11 +458,11 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
         ordered.push(speaker);
     };
 
-    if (activeAllowed) pushUnique(activeSpeaker);
+    if (activeAllowed) pushUnique(visibleActiveSpeaker);
     for (const speaker of companions) pushUnique(speaker);
 
     if (settings.showUserSprites) {
-        const userSpeaker = speakers.find(speaker => speaker.kind === 'user');
+        const userSpeaker = visibleSpeakers.find(speaker => speaker.kind === 'user');
         pushUnique(userSpeaker);
     }
 

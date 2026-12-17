@@ -1,6 +1,13 @@
-# Chronicle VN Reader 1.19.1
+# Chronicle VN Reader 1.19.2
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.19.2: named sprite targets, speaker tags and cast filtering
+
+- Named sprite markers such as `<img="Sola_happy-0">` now target the named character, even when a different character is speaking. Card-backed characters referenced only by a marker or configured speaker tag can be added to the temporary cast from the SillyTavern character library.
+- Custom paired tags can identify a speaker. A tag matching a character name works directly (`<Yaroslav>...</Yaroslav>`). For alternate tags, add one mapping per line under **Speaker tag aliases**, for example `Yaroslav = steel`; then `<steel>...</steel>` and `<steel:whisper>...</steel:whisper>` are attributed to Yaroslav. The suffix after `:` is treated as a tag style, not as a different alias. Closing an inline tag restores the speaker who was active before it.
+- Ignored speakers are removed before cast slots are created. An ignored character therefore gets neither a sprite card nor an empty bordered placeholder.
+- YANOOC cards remain preserved as authored HTML/CSS visual components. Their internal row labels (for example, `Sola:`) and custom-looking descendant tags are not interpreted as dialogue headings or speaker tags.
 
 ## 1.19.1: parser and renderer reliability fixes
 
@@ -16,7 +23,11 @@ Chronicle preserves complete authored HTML visual components by default, includi
 
 The **Ignore speakers by name** setting accepts one name per line (commas and semicolons also work). Matching is case-insensitive and exact. It suppresses the speaker both in native group-chat messages and in composite messages containing headings such as `Sola:`. Names that appear only occasionally do not need to be added to the known-speaker list.
 
-The sprite marker `<img="name_emotion-0">` resolves `name_` against the speaker of the current parsed section. Existing forms such as `<img="{{char}}_emotion-0">`, `<img="{{user}}_emotion-0">` and `<img="Yar_emotion-0">` remain supported.
+The sprite marker `<img="name_emotion-0">` can target any known character by name, not just the speaker of the current parsed section. For example, `<img="Sola_happy-0">` changes Sola's sprite while the dialogue can still belong to Yar. Existing forms such as `<img="{{char}}_emotion-0">` and `<img="{{user}}_emotion-0">` remain supported. A character referenced only by a named marker is loaded from the SillyTavern character library when a matching card exists.
+
+Custom paired tags can mark speaker boundaries. A character-name tag is resolved automatically (`<Yaroslav>...</Yaroslav>`). For voice/style aliases, configure **Speaker tag aliases** with one rule per line, such as `Yaroslav = steel`; this supports both `<steel>...</steel>` and qualified forms such as `<steel:whisper>...</steel:whisper>`. The tag's base name is the alias, and text after `:` is a qualifier. Inline wrappers restore the preceding speaker when they close. Tags inside YANOOC visual cards are excluded from this speaker detection.
+
+The **Ignore speakers by name** list also removes matching characters from the visual cast before sprite slots are generated, so ignored companions cannot leave an empty frame or border behind.
 
 
 ## 1.18.0: technical markup and tracker filtering

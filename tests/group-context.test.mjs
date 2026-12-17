@@ -48,6 +48,62 @@ test('resolves group members from 1.19.1 group member avatar IDs', () => {
     assert.deepEqual(originalSpeaker.spriteFolders, ['Yar', 'yar-card']);
 });
 
+
+test('ignored speakers are excluded from companion cast slots as well as dialogue', () => {
+    const context = makeGroupContext();
+    context.groups[0].members.push('sola-card.png');
+    context.characters.push({ name: 'Sola', avatar: 'sola-card.png' });
+    const message = { name: 'Yar', original_avatar: 'yar-card.png', is_user: false, mes: 'The hall is quiet.' };
+    const cast = buildVisibleCast(context, message, { id: 'character:yar-card.png', name: 'Yar', kind: 'character' }, {
+        ...settings,
+        ignoredSpeakerNames: 'Sola',
+    });
+    assert.deepEqual(cast.map(speaker => speaker.name), ['Yar', 'Yaroslava', 'Manul']);
+});
+
+test('discovers a card referenced only by a named sprite marker', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Sola', avatar: 'sola-card.png' });
+    const message = {
+        name: 'Yar',
+        original_avatar: 'yar-card.png',
+        is_user: false,
+        mes: 'Yar:\n<img="Sola_happy-0">Stay back.',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    assert.ok(speakers.some(speaker => speaker.name === 'Sola'));
+});
+
+
+test('does not infer a YANOOC row caption as a real speaker heading', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Sola', avatar: 'sola-card.png' });
+    const message = {
+        name: 'Yar',
+        original_avatar: 'yar-card.png',
+        is_user: false,
+        mes: '<div class="yanooc-wrap">\n<div class="yanooc-row-name">Sola:</div>\n</div>',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    assert.ok(!speakers.some(speaker => speaker.name === 'Sola'));
+});
+
+test('discovers an external card through a configured speaker-tag alias', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Yaroslav', avatar: 'yaroslav-card.png' });
+    const message = {
+        name: 'Yar',
+        original_avatar: 'yar-card.png',
+        is_user: false,
+        mes: 'Yar:\n<steel:whisper>Listen.</steel:whisper>',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, {
+        ...settings,
+        speakerTagAliases: 'Yaroslav = steel',
+    });
+    assert.ok(speakers.some(speaker => speaker.name === 'Yaroslav'));
+});
+
 test('constructs a group message timeline with Narrator, members and persona parts', () => {
     const context = makeGroupContext();
     const message = {

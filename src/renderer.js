@@ -950,7 +950,9 @@ export class VNRenderer {
         const speakerChanged = Boolean(stageSpeakerId && stageSpeakerId !== this.lastStageSpeakerId);
         const castWithSprites = await Promise.all(orderedCast.map(async speaker => {
             const isActive = speaker.id === stageSpeakerId;
-            const presentation = {
+            const targetedExpression = (part.speakerExpressionOverrides ?? [])
+                .find(override => override.speakerId === speaker.id);
+            const presentation = targetedExpression || {
                 expressionName: isActive ? (part.stageExpressionName || part.expressionName) : settings.defaultExpression,
                 variantIndex: isActive ? (Number.isInteger(part.stageVariantIndex) ? part.stageVariantIndex : part.variantIndex) : null,
             };

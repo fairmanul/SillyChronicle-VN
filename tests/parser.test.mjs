@@ -124,6 +124,79 @@ test('treats the numeric suffix as an optional variant of the expression', () =>
 });
 
 
+
+test('routes a named expression marker to another character in the visible cast', () => {
+    const sola = { id: 'sola', name: 'Sola', kind: 'character' };
+    const result = extractSpriteMarker(
+        '<img="Sola_happy-0">Do not follow me.',
+        yar,
+        'neutral',
+        '',
+        null,
+        [yar, sola, narrator],
+    );
+    assert.equal(result.text, 'Do not follow me.');
+    assert.equal(result.expressionName, 'neutral');
+    assert.deepEqual(result.speakerExpressionOverrides, [
+        { speakerId: 'sola', expressionName: 'happy', variantIndex: 0 },
+    ]);
+});
+
+test('converts custom speaker tags and voice-qualified tags into speaker boundaries', () => {
+    const yaroslav = { id: 'yaroslav', name: 'Yaroslav', kind: 'character' };
+    const source = '<steel:whispher>Keep your voice low.</steel:whispher>';
+    const parts = parseSpeakerParts(source, yaroslav, [yaroslav, narrator], {
+        settings: { speakerTagAliases: 'Yaroslav = steel' },
+    });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'yaroslav');
+    assert.equal(parts[0].text, 'Keep your voice low.');
+});
+
+test('resolves a tag matching the display name without requiring an alias', () => {
+    const yaroslav = { id: 'yaroslav', name: 'Yaroslav', kind: 'character' };
+    const parts = parseSpeakerParts('<Yaroslav:whisper>Come inside.</Yaroslav:whisper>', narrator, [yaroslav, narrator]);
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'yaroslav');
+    assert.equal(parts[0].text, 'Come inside.');
+});
+
+test('returns to the enclosing speaker after an inline voice-tagged passage', () => {
+    const yaroslav = { id: 'yaroslav', name: 'Yaroslav', kind: 'character' };
+    const source = 'Yar: I heard it. <steel:whispher>Keep your voice low.</steel:whispher> Do not move.';
+    const parts = parseSpeakerParts(source, yar, [...speakers, yaroslav], {
+        settings: { speakerTagAliases: 'Yaroslav = steel' },
+    });
+
+    assert.deepEqual(parts.map(part => part.speaker.id), ['yar', 'yaroslav', 'yar']);
+    assert.deepEqual(parts.map(part => part.text), [
+        'I heard it.',
+        'Keep your voice low.',
+        'Do not move.',
+    ]);
+});
+
+test('keeps YANOOC card labels and custom-looking descendants out of speaker parsing', () => {
+    const source = '<div class="yanooc-wrap">\n<div class="yanooc-row-name">Sola:</div>\n<div class="yanooc-row-text"><steel>Stay here.</steel></div>\n</div>';
+    const parts = parseSpeakerParts(source, yar, speakers, { settings: { ignoredSpeakerNames: 'Sola' } });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'narrator');
+    assert.match(parts[0].text, /class="yanooc-row-name">Sola:/);
+    assert.match(parts[0].text, /<steel>Stay here\.<\/steel>/);
+});
+
+test('builds a part with a cross-character expression override', () => {
+    const sola = { id: 'sola', name: 'Sola', kind: 'character' };
+    const message = { mes: 'Yar:\n<img="Sola_happy-0">Do not follow me.', name: 'Yar', is_user: false };
+    const parts = buildPresentationParts(message, 0, yar, [yar, sola, narrator], { defaultExpression: 'neutral' });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'yar');
+    assert.equal(parts[0].text, 'Do not follow me.');
+    assert.deepEqual(parts[0].speakerExpressionOverrides, [
+        { speakerId: 'sola', expressionName: 'happy', variantIndex: 0 },
+    ]);
+});
+
 test('formats a VN part as transient content, never as chat message zero', () => {
     const firstMessage = { mes: 'The original first message.' };
     const context = {

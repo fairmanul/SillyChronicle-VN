@@ -307,6 +307,194 @@ function narratorFor(speakers, fallbackSpeaker) {
         ?? { id: 'narrator', name: 'Narrator', kind: 'narrator', spriteFolders: ['Narrator'] };
 }
 
+
+const STANDARD_HTML_TAGS = new Set([
+    'a', 'abbr', 'address', 'area', 'article', 'aside', 'audio', 'b', 'base', 'bdi', 'bdo',
+    'blockquote', 'body', 'br', 'button', 'canvas', 'caption', 'cite', 'code', 'col', 'colgroup',
+    'data', 'datalist', 'dd', 'del', 'details', 'dfn', 'dialog', 'div', 'dl', 'dt', 'em', 'embed',
+    'fieldset', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'head', 'header', 'hgroup', 'hr', 'html', 'i', 'iframe', 'img', 'input', 'ins', 'kbd',
+    'label', 'legend', 'li', 'link', 'main', 'map', 'mark', 'meta', 'meter', 'nav', 'noscript',
+    'object', 'ol', 'optgroup', 'option', 'output', 'p', 'param', 'picture', 'pre', 'progress',
+    'q', 'rp', 'rt', 'ruby', 's', 'samp', 'script', 'search', 'section', 'select', 'slot',
+    'small', 'source', 'span', 'strong', 'style', 'sub', 'summary', 'sup', 'table', 'tbody',
+    'td', 'template', 'textarea', 'tfoot', 'th', 'thead', 'time', 'title', 'tr', 'track',
+    'u', 'ul', 'var', 'video', 'wbr', 'svg', 'path', 'g', 'defs', 'rect', 'circle', 'line',
+    'polygon', 'polyline', 'ellipse', 'use', 'symbol', 'foreignobject',
+]);
+
+function parseSpeakerTagAliases(value, labels) {
+    const aliases = new Map();
+    for (const line of String(value ?? '').split(/\r?\n/)) {
+        const separator = line.indexOf('=');
+        if (separator < 1) continue;
+        const speakerName = normalizeName(line.slice(0, separator));
+        const speaker = labels.get(speakerName);
+        if (!speaker) continue;
+        for (const alias of line.slice(separator + 1).split(/[,;]+/)) {
+            const key = normalizeName(alias);
+            if (key) aliases.set(key, speaker);
+        }
+    }
+    return aliases;
+}
+
+function hasYanoocClass(token) {
+    if (token?.name !== 'div' || token.closing) return false;
+    const classMatch = token.raw.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const classes = classMatch?.[1] ?? classMatch?.[2] ?? classMatch?.[3] ?? '';
+    return /(?:^|[\s_-])yanooc(?:$|[\s_-])/i.test(classes);
+}
+
+/**
+ * Return one flag per source line. Speaker headings inside a YANOOC card are
+ * presentation content (for example, a row title such as `Sola:`), not dialogue
+ * boundaries. The card's text and CSS must remain intact as one authored unit.
+ */
+function getYanoocLineFlags(source) {
+    const lines = String(source ?? '').split(/\r\n|\r|\n/);
+    const stack = [];
+    return lines.map(line => {
+        let intersects = stack.some(entry => entry.yanooc);
+        for (let index = 0; index < line.length; index++) {
+            const rawTextTag = stack.at(-1)?.name;
+            if (RAW_TEXT_HTML_TAGS.has(rawTextTag)) {
+                const closingPattern = new RegExp(`<\\/\\s*${rawTextTag}\\s*>`, 'ig');
+                closingPattern.lastIndex = index;
+                const closingMatch = closingPattern.exec(line);
+                if (!closingMatch) break;
+                index = closingMatch.index;
+            }
+            if (line[index] !== '<') continue;
+            const token = findMarkupToken(line, index);
+            if (!token) continue;
+            index = token.end - 1;
+            if (token.comment || token.invalid || !token.name) continue;
+            if (hasYanoocClass(token)) intersects = true;
+            if (token.closing) {
+                for (let stackIndex = stack.length - 1; stackIndex >= 0; stackIndex--) {
+                    if (stack[stackIndex].name === token.name) {
+                        stack.splice(stackIndex);
+                        break;
+                    }
+                }
+            } else if (!token.selfClosing && !VOID_HTML_TAGS.has(token.name)) {
+                stack.push({ name: token.name, yanooc: hasYanoocClass(token) || stack.some(entry => entry.yanooc) });
+            }
+        }
+        return intersects;
+    });
+}
+
+function speakerAtOffset(source, offset, labels, narrator, fallbackSpeaker, useFallbackWhenUnlabelled) {
+    let speaker = useFallbackWhenUnlabelled && fallbackSpeaker?.kind !== 'narrator'
+        ? fallbackSpeaker
+        : narrator;
+    const prefix = String(source ?? '').slice(0, offset);
+    const lines = prefix.split(/\r\n|\r|\n/);
+    for (const line of lines) {
+        const heading = headingForLine(line, labels);
+        if (heading) speaker = heading.speaker;
+    }
+    return speaker;
+}
+
+/**
+ * Convert configured/recognised custom speaker wrappers into ordinary speaker
+ * boundaries. Examples: <Yar>...</Yar>, <steel>...</steel> (when mapped), and
+ * <steel:whisper>...</steel:whisper>. YANOOC cards are explicitly excluded.
+ */
+function rewriteSpeakerTagMarkup(source, labels, fallbackSpeaker, narrator, settings, hasRecognizedHeading, options) {
+    const value = String(source ?? '');
+    const aliases = parseSpeakerTagAliases(settings?.speakerTagAliases, labels);
+    const stack = [];
+    const replacements = [];
+
+    for (let index = 0; index < value.length;) {
+        const rawTextTag = stack.at(-1)?.name;
+        if (RAW_TEXT_HTML_TAGS.has(rawTextTag)) {
+            const closingPattern = new RegExp(`<\\/\\s*${rawTextTag}\\s*>`, 'ig');
+            closingPattern.lastIndex = index;
+            const closingMatch = closingPattern.exec(value);
+            if (!closingMatch) break;
+            index = closingMatch.index;
+        }
+        if (value[index] !== '<') {
+            index++;
+            continue;
+        }
+        const token = findMarkupToken(value, index);
+        if (!token) {
+            index++;
+            continue;
+        }
+        const tokenStart = index;
+        index = token.end;
+        if (token.comment || token.invalid || !token.name) continue;
+
+        if (token.closing) {
+            let matchIndex = -1;
+            for (let stackIndex = stack.length - 1; stackIndex >= 0; stackIndex--) {
+                if (stack[stackIndex].name === token.name) {
+                    matchIndex = stackIndex;
+                    break;
+                }
+            }
+            if (matchIndex >= 0) {
+                const [frame] = stack.splice(matchIndex, 1);
+                if (frame.speaker) {
+                    replacements.push({ start: frame.start, end: frame.end, text: `\n${frame.speaker.name}:\n` });
+                    const resume = frame.resumeSpeaker?.name
+                        ? `\n${frame.resumeSpeaker.name}:\n`
+                        : '\n';
+                    replacements.push({ start: tokenStart, end: token.end, text: resume });
+                }
+            }
+            continue;
+        }
+
+        const insideYanooc = stack.some(frame => frame.yanooc);
+        const ownYanooc = hasYanoocClass(token);
+        let speaker = null;
+        if (!insideYanooc && !ownYanooc && !token.selfClosing
+            && !STANDARD_HTML_TAGS.has(token.name) && !VOID_HTML_TAGS.has(token.name)) {
+            const baseName = normalizeName(token.name.split(':', 1)[0]);
+            const fullName = normalizeName(token.name);
+            speaker = labels.get(baseName)
+                ?? aliases.get(fullName)
+                ?? aliases.get(baseName)
+                ?? null;
+            // In a one-speaker message the wrapper itself is an unambiguous
+            // speaker cue, even when its tag is a voice/style alias not equal
+            // to the character's display name.
+            if (!speaker && !hasRecognizedHeading && !baseName.includes('-')
+                && fallbackSpeaker?.kind !== 'narrator') {
+                speaker = fallbackSpeaker ?? null;
+            }
+        }
+
+        if (!token.selfClosing && !VOID_HTML_TAGS.has(token.name)) {
+            stack.push({
+                name: token.name,
+                start: tokenStart,
+                end: token.end,
+                speaker,
+                resumeSpeaker: speaker
+                    ? speakerAtOffset(value, tokenStart, labels, narrator, fallbackSpeaker, options?.useFallbackWhenUnlabelled)
+                    : null,
+                yanooc: ownYanooc || insideYanooc,
+            });
+        }
+    }
+
+    if (!replacements.length) return value;
+    let result = value;
+    for (const replacement of replacements.sort((a, b) => b.start - a.start)) {
+        result = result.slice(0, replacement.start) + replacement.text + result.slice(replacement.end);
+    }
+    return result;
+}
+
 function appendSection(sections, section) {
     const text = String(section?.text ?? '').trim();
     if (!text) return;
@@ -342,7 +530,7 @@ function appendSection(sections, section) {
  * recognised as headings, so ordinary prose containing a colon is not split.
  */
 export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options = {}) {
-    const source = normalizeBlockMarkup(stripMarkupNoise(sourceText, options.settings ?? {}));
+    let source = normalizeBlockMarkup(stripMarkupNoise(sourceText, options.settings ?? {}));
     if (!source.trim()) return [];
 
     const ignoredNames = new Set(parseIgnoredSpeakerNames(options.settings?.ignoredSpeakerNames));
@@ -359,7 +547,21 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options
 
     const sections = [];
     const lines = source.split(/\r\n|\r|\n/);
-    const hasRecognizedHeading = lines.some(line => headingForLine(line, labels));
+    const yanoocLineFlags = getYanoocLineFlags(source);
+    const hadRecognizedHeading = lines.some((line, index) => !yanoocLineFlags[index] && headingForLine(line, labels));
+    source = rewriteSpeakerTagMarkup(
+        source,
+        labels,
+        fallbackSpeaker,
+        narrator,
+        options.settings ?? {},
+        hadRecognizedHeading,
+        options,
+    );
+    const rewrittenLines = source.split(/\r\n|\r|\n/);
+    const rewrittenYanoocFlags = getYanoocLineFlags(source);
+    const hasRecognizedHeading = hadRecognizedHeading
+        || rewrittenLines.some((line, index) => !rewrittenYanoocFlags[index] && headingForLine(line, labels));
     const fallbackName = normalizeName(fallbackSpeaker?.name);
     const fallbackId = normalizeName(fallbackSpeaker?.id);
     if (!hasRecognizedHeading && fallbackSpeaker?.kind !== 'narrator'
@@ -388,8 +590,8 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options
     // inheriting orphaned opening or closing tags from another speaker.
     const openTags = [];
 
-    for (const line of lines) {
-        const heading = headingForLine(line, labels);
+    for (const [lineIndex, line] of rewrittenLines.entries()) {
+        const heading = rewrittenYanoocFlags[lineIndex] ? null : headingForLine(line, labels);
         if (heading) {
             const currentHasVisibleText = stripTagsWithOffsets(
                 current.text.replace(/<style\b[\s\S]*?<\/style\s*>/gi, ''),
@@ -435,44 +637,77 @@ const TOKEN_TAG_PATTERN = /<img\s*(?:=\s*|\s+src\s*=\s*)["']?([^"'\s>]+)["']?[^>
  * A heading expression (Name (admiration-0):) is the fallback; an explicit img
  * marker in the body takes precedence. The numeric suffix is a sprite variant.
  */
-export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'neutral', headingExpression = '', headingVariant = null) {
+export function extractSpriteMarker(
+    text,
+    currentSpeaker,
+    defaultExpression = 'neutral',
+    headingExpression = '',
+    headingVariant = null,
+    knownSpeakers = [],
+) {
     let expressionName = String(headingExpression || defaultExpression || 'neutral').trim().toLowerCase();
     let variantIndex = Number.isInteger(headingVariant) ? headingVariant : null;
     let markerFound = false;
     const speakerKey = normalizeName(currentSpeaker?.name);
     const isUser = currentSpeaker?.kind === 'user';
+    const candidates = [...new Map(
+        [currentSpeaker, ...(knownSpeakers ?? [])]
+            .filter(speaker => speaker?.name && speaker?.id)
+            .map(speaker => [speaker.id, speaker]),
+    ).values()].sort((left, right) => String(right.name).length - String(left.name).length);
+    const speakerExpressionOverrides = new Map();
 
     const cleanText = String(text ?? '').replace(TOKEN_TAG_PATTERN, (tag, token) => {
         const tokenText = String(token);
         const lowerToken = tokenText.toLocaleLowerCase();
         let expression = '';
-        let belongsToSpeaker = false;
+        let targetSpeaker = null;
 
         const charPrefix = lowerToken.match(/^\{\{\s*char\s*\}\}_(.+)$/i);
         const userPrefix = lowerToken.match(/^\{\{\s*user\s*\}\}_(.+)$/i);
         if (charPrefix) {
             expression = charPrefix[1];
-            belongsToSpeaker = !isUser;
+            targetSpeaker = !isUser ? currentSpeaker : null;
         } else if (userPrefix) {
             expression = userPrefix[1];
-            belongsToSpeaker = isUser;
+            targetSpeaker = isUser ? currentSpeaker : null;
         } else if (lowerToken.startsWith('name_') && currentSpeaker) {
             // Generic marker used by SillyTavern Regex templates: resolve the
             // placeholder against the speaker owning the current parsed section.
             expression = tokenText.slice(5);
-            belongsToSpeaker = true;
-        } else if (speakerKey && lowerToken.startsWith(`${speakerKey}_`)) {
-            expression = tokenText.slice(speakerKey.length + 1);
-            belongsToSpeaker = true;
+            targetSpeaker = currentSpeaker;
+        } else {
+            const namedTarget = candidates.find(speaker => {
+                const key = normalizeName(speaker.name);
+                return key && lowerToken.startsWith(`${key}_`);
+            });
+            if (namedTarget) {
+                const key = normalizeName(namedTarget.name);
+                expression = tokenText.slice(key.length + 1);
+                targetSpeaker = namedTarget;
+            } else if (speakerKey && lowerToken.startsWith(`${speakerKey}_`)) {
+                // Retain backwards compatibility for a speaker not present in
+                // the supplied cast array (e.g. direct parser calls in tests).
+                expression = tokenText.slice(speakerKey.length + 1);
+                targetSpeaker = currentSpeaker;
+            }
         }
 
-        if (!belongsToSpeaker) return tag;
+        if (!targetSpeaker) return tag;
         const parsed = parseExpression(expression);
         if (!parsed.expressionName) return tag;
 
-        expressionName = parsed.expressionName;
-        variantIndex = parsed.variantIndex;
         markerFound = true;
+        if (targetSpeaker.id === currentSpeaker?.id) {
+            expressionName = parsed.expressionName;
+            variantIndex = parsed.variantIndex;
+        } else {
+            speakerExpressionOverrides.set(targetSpeaker.id, {
+                speakerId: targetSpeaker.id,
+                expressionName: parsed.expressionName,
+                variantIndex: parsed.variantIndex,
+            });
+        }
         return '';
     });
 
@@ -482,6 +717,7 @@ export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'n
         variantIndex,
         spriteIndex: variantIndex ?? 0,
         markerFound,
+        speakerExpressionOverrides: [...speakerExpressionOverrides.values()],
     };
 }
 
@@ -496,6 +732,7 @@ export function buildPresentationParts(message, messageIndex, fallbackSpeaker, s
             settings.defaultExpression,
             section.expressionName,
             section.variantIndex,
+            speakers,
         );
         if (!marker.text) continue;
         parts.push({
@@ -508,6 +745,7 @@ export function buildPresentationParts(message, messageIndex, fallbackSpeaker, s
             variantIndex: marker.variantIndex,
             spriteIndex: marker.spriteIndex,
             markerFound: marker.markerFound,
+            speakerExpressionOverrides: marker.speakerExpressionOverrides,
         });
     }
     return parts;

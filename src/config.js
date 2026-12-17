@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     ignoreMarkupUtilityElements: true,
     preserveStoryHtmlElements: true,
     ignoredSpeakerNames: '',
+    speakerTagAliases: '', // Speaker = tag aliases; e.g. Yaroslav = steel
     ignoreHiddenTrackerElements: true,
     ignoreStandaloneCssBlocks: true,
     ignoreHtmlComments: true,
@@ -242,6 +243,7 @@ export function loadSettings(context) {
     merged.sceneBackgroundMap = String(merged.sceneBackgroundMap ?? '').slice(0, 8000);
     merged.ignoredMarkupTokens = String(merged.ignoredMarkupTokens ?? '').slice(0, 2000);
     merged.ignoredSpeakerNames = String(merged.ignoredSpeakerNames ?? '').slice(0, 2000);
+    merged.speakerTagAliases = String(merged.speakerTagAliases ?? '').slice(0, 2000);
     merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
     merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();

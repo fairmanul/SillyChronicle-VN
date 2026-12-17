@@ -18,6 +18,14 @@
 
 # Changelog
 
+## 1.19.2 - named sprite targets, speaker tags and cast filtering
+
+- Extended `<img="Name_expression-0">` markers to target any named cast member, not only the speaker of the current section. Card-backed characters referenced only by a marker or configured speaker-tag alias are discovered from the SillyTavern character library.
+- Added configurable custom speaker-tag aliases (`Yaroslav = steel`), including qualified forms such as `<steel:whisper>...</steel:whisper>`. Inline wrappers return to the preceding speaker after closing.
+- Filtered ignored speakers before cast-slot construction, preventing hidden companions from leaving empty bordered slots.
+- Protected YANOOC authored visual cards from speaker-heading and custom-tag detection; row captions and custom-looking child markup remain part of the original card.
+- Added regression coverage for cross-character expression overrides, alias resolution, inline speaker restoration, YANOOC isolation and ignored cast members.
+
 ## 1.18.0: technical markup and tracker filtering
 
 - Added configurable pre-parser filtering for fenced HTML/CSS/JavaScript/XML blocks, standalone CSS rules, embedded utility elements (`style`, `script`, `iframe`, `object`, `noscript`, and related tags), hidden markup, tracking pixels and common analytics/beacon widgets.

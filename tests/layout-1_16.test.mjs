@@ -50,9 +50,9 @@ test('immersive Cast Cards reserve a hero portrait region and preserve sprite as
     assert.match(finalLayoutRules, /\.is-immersive\[data-layout="conversation"\] \.cvn-actor-image[\s\S]*?object-fit:\s*contain\s*!important/);
 });
 
-test('reader package and extension manifest are versioned 1.19.1', () => {
-    assert.equal(JSON.parse(manifest).version, '1.19.1');
-    assert.equal(JSON.parse(packageJson).version, '1.19.1');
+test('reader package and extension manifest are versioned 1.19.2', () => {
+    assert.equal(JSON.parse(manifest).version, '1.19.2');
+    assert.equal(JSON.parse(packageJson).version, '1.19.2');
 });
 
 test('immersive navigation has a dedicated second nameplate row', () => {
