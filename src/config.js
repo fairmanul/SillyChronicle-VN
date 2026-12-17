@@ -55,6 +55,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
     dialogueFontScale: 100,
     dialogueLineHeight: 165,
     showSpeakerName: true,
+    // Teyvat-style narration detection: unquoted character paragraphs are narration.
+    narrationMode: 'separate', // separate | hide | speaker
+    hideDialogueQuotes: false,
     applySpeakerNameColors: false,
     applyDialogueTextColor: false,
 
@@ -137,6 +140,7 @@ export function loadSettings(context) {
     merged.dialogueTextColor = /^#[0-9a-f]{6}$/i.test(String(merged.dialogueTextColor)) ? String(merged.dialogueTextColor) : DEFAULT_SETTINGS.dialogueTextColor;
     merged.letterboxOrientation = merged.letterboxOrientation === 'vertical' ? 'vertical' : 'horizontal';
     merged.uiDensity = merged.uiDensity === 'compact' ? 'compact' : 'comfortable';
+    merged.narrationMode = ['separate', 'hide', 'speaker'].includes(merged.narrationMode) ? merged.narrationMode : 'separate';
     for (const key of ['uiBackgroundColor', 'uiPanelColor', 'uiSurfaceColor', 'uiUserSurfaceColor', 'uiAssistantSurfaceColor', 'uiTextColor', 'uiMutedColor', 'uiAccentColor', 'uiItalicColor', 'uiQuoteColor', 'uiBorderColor', 'uiShadowColor']) {
         if (!/^#[0-9a-f]{6}$/i.test(String(merged[key] ?? ''))) merged[key] = DEFAULT_SETTINGS[key];
     }
@@ -198,7 +202,7 @@ export function loadSettings(context) {
     const booleanKeys = [
         'keyboardNavigation', 'useSTFormatting', 'showHeader', 'showCompanions', 'showCharacterSprites',
         'showUserSprites', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance',
-        'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode',
+        'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode', 'hideDialogueQuotes',
         'spriteShake', 'spriteJump', 'idleBreathing', 'spriteShadow', 'autoHideSprites', 'letterboxEnabled',
     ];
     for (const key of booleanKeys) merged[key] = Boolean(merged[key]);

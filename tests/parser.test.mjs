@@ -248,3 +248,14 @@ test('formats persona passages with user semantics even inside an assistant mess
     formatPresentationPart(context, userPart, { name: 'Yar', is_user: false });
     assert.equal(receivedUserFlag, true);
 });
+
+test('recognises speaker headings wrapped in HTML paragraph and strong tags', () => {
+    const seraphina = { id: 'seraphina', name: 'Seraphina', kind: 'character' };
+    const source = '<p><strong>Seraphina (emotion-0):</strong></p><p>“Stay back.”</p>';
+    const parts = parseSpeakerParts(source, yar, [...speakers, seraphina]);
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.id, 'seraphina');
+    assert.equal(parts[0].expressionName, 'emotion');
+    assert.equal(parts[0].variantIndex, 0);
+    assert.equal(parts[0].text, '“Stay back.”');
+});

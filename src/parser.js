@@ -50,11 +50,44 @@ function parseExpression(value) {
     };
 }
 
+function normalizeBlockMarkup(source) {
+    return String(source ?? '')
+        .replace(/<br\s*\/?\s*>/gi, '\n')
+        .replace(/<\/(?:p|div|blockquote|h[1-6])\s*>/gi, '\n')
+        .replace(/<(?:p|div|blockquote|h[1-6])\b[^>]*>/gi, '');
+}
+
+function stripTagsWithOffsets(source) {
+    let text = '';
+    const offsets = [];
+    for (let index = 0; index < source.length; index++) {
+        if (source[index] === '<') {
+            const end = source.indexOf('>', index + 1);
+            if (end >= 0) {
+                index = end;
+                continue;
+            }
+        }
+        text += source[index];
+        offsets.push(index);
+    }
+    return { text, offsets };
+}
+
 function headingForLine(line, labels) {
-    // SillyTavern Markdown may render the speaker label with **bold** wrappers.
-    // Strip only the leading wrapper and consume its optional closing wrapper
-    // around the colon, without eating formatting from the dialogue itself.
-    const cleanLine = String(line ?? '').trim().replace(/^(?:\*\*|__|\*|_)\s*/, '');
+    // Match against tag-free text so both Markdown labels and HTML-wrapped
+    // labels (`<strong>Seraphina:</strong>`) work. The offset map lets us keep
+    // the original HTML in the dialogue remainder rather than flattening it.
+    const sourceLine = String(line ?? '');
+    const { text: plainLine, offsets } = stripTagsWithOffsets(sourceLine);
+    const leadingWhitespace = plainLine.match(/^\s*/u)?.[0].length ?? 0;
+    let cleanOffset = leadingWhitespace;
+    let cleanLine = plainLine.slice(leadingWhitespace);
+    const markdownPrefix = cleanLine.match(/^(?:\*\*|__|\*|_)\s*/u);
+    if (markdownPrefix) {
+        cleanOffset += markdownPrefix[0].length;
+        cleanLine = cleanLine.slice(markdownPrefix[0].length);
+    }
     const names = [...labels.keys()].sort((a, b) => b.length - a.length);
 
     for (const name of names) {
@@ -63,14 +96,40 @@ function headingForLine(line, labels) {
             'i',
         );
         const match = cleanLine.match(pattern);
-        if (!match) continue;
-        const expression = parseExpression(match[1] ?? match[2] ?? '');
-        return {
-            speaker: labels.get(name),
-            expressionName: expression.expressionName,
-            variantIndex: expression.variantIndex,
-            remainder: match[3] ?? '',
-        };
+        if (match) {
+            const expression = parseExpression(match[1] ?? match[2] ?? '');
+            const colonInClean = match[0].indexOf(':') >= 0 ? match[0].indexOf(':') : match[0].indexOf('：');
+            const colonInPlain = cleanOffset + colonInClean;
+            const rawAfterColon = (offsets[colonInPlain] ?? sourceLine.length - 1) + 1;
+            const remainder = sourceLine.slice(rawAfterColon).replace(
+                /^(?:\s|<\/(?:strong|b|em|i|span|u)>|\*\*|__|\*|_)+/i,
+                '',
+            );
+            return {
+                speaker: labels.get(name),
+                expressionName: expression.expressionName,
+                variantIndex: expression.variantIndex,
+                remainder,
+            };
+        }
+
+        // Exact known-card headings may stand alone without a colon. This is
+        // intentionally an exact-line match to avoid interpreting prose as a
+        // speaker label. Supported: `Seraphina` / `Seraphina (emotion-0)`.
+        const standalonePattern = new RegExp(
+            `^\\s*\\[?${escapeRegex(name)}\\]?(?:\\s*(?:\\(([^)]*)\\)|\\[([^\\]]*)\\]))?\\s*$`,
+            'i',
+        );
+        const standalone = cleanLine.match(standalonePattern);
+        if (standalone) {
+            const expression = parseExpression(standalone[1] ?? standalone[2] ?? '');
+            return {
+                speaker: labels.get(name),
+                expressionName: expression.expressionName,
+                variantIndex: expression.variantIndex,
+                remainder: '',
+            };
+        }
     }
     return null;
 }
@@ -110,7 +169,7 @@ function appendSection(sections, section) {
  * recognised as headings, so ordinary prose containing a colon is not split.
  */
 export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options = {}) {
-    const source = String(sourceText ?? '');
+    const source = normalizeBlockMarkup(sourceText);
     if (!source.trim()) return [];
 
     const labels = buildSpeakerLabels(speakers);

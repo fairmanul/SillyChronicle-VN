@@ -526,12 +526,24 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     z-index: 5;
     min-width: 0;
     min-height: 0;
+    margin: 0 !important;
     overflow: auto;
     border: 1px solid var(--cvn-border);
     background: var(--cvn-panel);
     box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
 }
-#chronicle-vn-overlay .cvn-dialogue-block { min-width: 0; min-height: 0; }
+#chronicle-vn-overlay .cvn-dialogue-block {
+    display: grid !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    grid-template-rows: auto minmax(0, 1fr) !important;
+    align-items: stretch !important;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+}
+#chronicle-vn-overlay .cvn-dialogue { display: flex !important; flex-direction: column !important; }
+
 #chronicle-vn-overlay .cvn-dialogue-topline {
     min-width: 0;
     display: flex;
@@ -541,44 +553,34 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     border-bottom: 1px solid var(--cvn-border);
     padding: 9px 14px;
 }
-#chronicle-vn-overlay .cvn-speaker-name {
-    min-width: 0;
-    max-width: 78%;
-    padding: 0 0 0 10px;
-    border-left: 3px solid var(--cvn-accent);
-    color: var(--cvn-name-color);
-    font-family: var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
-    font-size: clamp(1rem, 1.3vw, 1.25rem);
-    font-weight: 700;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-}
-/* SillyTavern themes often style `.mes_block .ch_name` for native bubbles.
-   Reset those layout rules specifically for Chronicle's one-line speaker bar. */
-#chronicle-vn-overlay .cvn-dialogue-block .cvn-dialogue-topline {
-    display: flex !important;
-    flex-flow: row nowrap !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    min-width: 0 !important;
-}
-#chronicle-vn-overlay .cvn-dialogue-block .cvn-speaker-name.ch_name {
-    position: static !important;
+#chronicle-vn-overlay .cvn-speaker-name-plate {
+    position: relative !important;
     inset: auto !important;
+    order: 0 !important;
     float: none !important;
     transform: none !important;
     display: block !important;
     flex: 1 1 auto !important;
+    align-self: stretch !important;
     width: auto !important;
     min-width: 0 !important;
     max-width: calc(100% - 64px) !important;
     margin: 0 !important;
-    padding: 0 0 0 10px !important;
+    padding: 5px 10px 5px 11px !important;
     overflow: hidden !important;
+    border-left: 3px solid var(--cvn-accent) !important;
+    border-radius: 0 3px 3px 0 !important;
+    background: color-mix(in srgb, var(--cvn-accent) 11%, transparent) !important;
     text-align: left !important;
     white-space: normal !important;
+    color: var(--cvn-name-color);
+    font-family: var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
+    font-size: clamp(1rem, 1.3vw, 1.25rem);
+    font-weight: 800;
+    letter-spacing: .025em;
+    line-height: 1.2;
 }
-#chronicle-vn-overlay .cvn-speaker-name.ch_name .name_text {
+#chronicle-vn-overlay .cvn-speaker-name-text {
     position: static !important;
     inset: auto !important;
     float: none !important;
@@ -594,6 +596,22 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     white-space: nowrap !important;
     overflow-wrap: normal !important;
     word-break: normal !important;
+    color: inherit;
+}
+#chronicle-vn-overlay .cvn-dialogue-block .cvn-dialogue-topline {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    position: relative !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+    z-index: 8;
+}
+#chronicle-vn-overlay .cvn-dialogue-block .cvn-dialogue-text {
+    grid-row: 2 !important;
+    min-height: 0 !important;
+    width: auto !important;
 }
 #chronicle-vn-overlay .cvn-part-label { flex: 0 0 auto; color: var(--cvn-muted); font-size: .62rem; font-weight: 700; letter-spacing: .12em; }
 #chronicle-vn-overlay .cvn-dialogue-text {
@@ -630,7 +648,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay .cvn-dialogue-text table { max-width: 100%; }
 #chronicle-vn-overlay .cvn-dialogue-text pre { max-width: 100%; overflow: auto; }
 #chronicle-vn-overlay .cvn-dialogue-text .cvn-plain-fallback { white-space: pre-wrap; }
-#chronicle-vn-overlay[data-apply-name-color="on"] .cvn-speaker-name .name_text { color: var(--cvn-name-color); }
+#chronicle-vn-overlay[data-apply-name-color="on"] .cvn-speaker-name-text { color: var(--cvn-name-color); }
 #chronicle-vn-overlay[data-apply-text-color="on"] .cvn-dialogue-text { color: var(--cvn-text-color); }
 
 #chronicle-vn-overlay .cvn-dialogue[is_user="true"] { background: var(--cvn-ui-user-surface, var(--cvn-panel)); }
@@ -639,64 +657,184 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay[data-density="compact"] .cvn-dialogue-topline { padding: 5px 9px; }
 
 /* ------------------------------ Layouts -------------------------------- */
-/* Conversation: calm, practical two-column reader. No giant sprites competing
-   with the text; the cast rail behaves like a proper character sidebar. */
+/* Cast cards use a deliberate primary/companions composition instead of a
+   row of equally-sized sprites. The active character gets a stable portrait
+   area; companions occupy a separate grid and cannot overlap it. */
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-main {
     display: grid;
-    grid-template-columns: minmax(190px, 27%) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(260px, 52%) minmax(0, 1fr);
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #111) 10%, transparent);
 }
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-stage {
     grid-column: 1;
     grid-row: 1;
-    border-right: 1px solid var(--cvn-border);
+    min-width: 0;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--cvn-border);
     background: color-mix(in srgb, var(--SmartThemeBlurTintColor, #111) 18%, transparent);
 }
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer {
     position: relative;
     inset: auto;
-    height: 100%;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 8px;
-    overflow: auto;
-    padding: 10px;
-}
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor {
-    flex: 0 0 auto;
     width: 100%;
-    max-width: none;
-    height: auto;
-    min-height: 88px;
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 10px;
-    border: 1px solid color-mix(in srgb, var(--cvn-border) 85%, transparent);
-    background: color-mix(in srgb, var(--cvn-panel) 90%, transparent);
-    padding: 6px;
+    height: 100%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(220px, 1.12fr) minmax(0, .88fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    gap: clamp(10px, 1.8vw, 24px);
+    overflow: hidden;
+    padding: 12px clamp(12px, 2.5vw, 30px);
+    pointer-events: auto;
 }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 64px; height: 76px; flex: 0 0 64px; align-items: center; }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-image { max-width: 100%; max-height: 100%; }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 58px; min-width: 0; aspect-ratio: 1; font-size: 1.45rem; }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { min-width: 0; flex: 1; margin: 0; border: 0; background: transparent; font-size: .9rem; }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue {
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-active-actor-slot {
+    grid-column: 1;
+    grid-row: 1;
+    display: grid;
+    place-items: stretch;
+    min-width: 0;
+    min-height: 0;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-companion-grid {
     grid-column: 2;
     grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    align-content: stretch;
+    min-width: 0;
+    min-height: 0;
+    gap: clamp(8px, 1.2vw, 16px);
+    overflow: auto;
+    scrollbar-width: thin;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-companion-grid[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: 5px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--cvn-border) 78%, transparent);
+    border-radius: var(--cvn-ui-radius, 2px);
+    background: color-mix(in srgb, var(--cvn-panel) 55%, transparent);
+    padding: 5px 7px 4px;
+    transform: none;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media {
+    position: relative;
+    isolation: isolate;
+    width: 100%;
+    height: calc(100% - 26px);
+    min-height: 0;
+    flex: 1 1 auto;
+    display: grid;
+    place-items: end center;
+    overflow: hidden;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-image {
+    display: block;
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-tint {
+    z-index: 2;
+    inset: 0;
+    mask-position: center bottom;
+    mask-size: contain;
+    -webkit-mask-position: center bottom;
+    -webkit-mask-size: contain;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder {
+    width: min(100%, 112px);
+    min-width: 0;
+    height: min(100%, 126px);
+    aspect-ratio: auto;
+    align-self: center;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label {
+    position: relative;
+    z-index: 3;
+    display: block;
+    flex: 0 0 24px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 4px 6px 2px;
+    border: 0;
+    border-top: 1px solid color-mix(in srgb, var(--cvn-border) 75%, transparent);
+    background: color-mix(in srgb, var(--cvn-panel) 88%, transparent);
+    color: var(--cvn-body);
+    text-align: center;
+    font-size: .8rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor.is-speaking {
+    border-color: var(--cvn-accent);
+    background: color-mix(in srgb, var(--cvn-accent) 10%, var(--cvn-panel));
+    z-index: 2;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor.is-speaking .cvn-actor-label {
+    color: var(--cvn-accent);
+    font-weight: 800;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-cast-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-cast-count="1"] .cvn-active-actor-slot {
+    width: min(100%, 430px);
+    justify-self: center;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-has-active="false"] {
+    grid-template-columns: minmax(0, 1fr);
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-has-active="false"] .cvn-companion-grid {
+    grid-column: 1;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue {
+    grid-column: 1;
+    grid-row: 2;
     border: 0;
     border-radius: 0;
     box-shadow: none;
     background: var(--cvn-panel);
 }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue-text { padding: clamp(18px, 3vw, 42px); }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-speaker-name { font-size: 1.15rem; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue-text { padding: clamp(18px, 2.8vw, 38px); }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-speaker-name-plate { font-size: 1.2rem; }
 
-/* Chat: speaker art sits beside a familiar dialogue panel. It is deliberately
-   compact and aligned like a transcript rather than a stage scene. */
+/* Chat: one active portrait with a compact companion strip, not a stack of
+   overlapping thumbnails. */
 #chronicle-vn-overlay[data-layout="chat"] .cvn-main {
     display: grid;
-    grid-template-columns: minmax(110px, 18%) minmax(0, 1fr);
+    grid-template-columns: minmax(112px, 20%) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 0;
 }
@@ -705,9 +843,47 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     grid-row: 1;
     border-right: 1px solid var(--cvn-border);
 }
-#chronicle-vn-overlay[data-layout="chat"] .cvn-cast-layer { padding: 8px 5px 0; }
-#chronicle-vn-overlay[data-layout="chat"] .cvn-actor { max-width: 100%; }
-#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label { font-size: .68rem; padding: 2px 4px; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-cast-layer {
+    position: relative;
+    inset: auto;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    height: 100%;
+    padding: 8px 5px;
+    overflow: hidden;
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-active-actor-slot {
+    display: grid;
+    place-items: stretch;
+    min-width: 0;
+    min-height: 0;
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-companion-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(64px, 30%);
+    gap: 4px;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 100%;
+    min-height: 0;
+    padding: 3px;
+    gap: 3px;
+    overflow: hidden;
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-image { width: 100%; height: 100%; object-fit: contain; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label { font-size: .62rem; padding: 2px 3px; }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue { grid-column: 2; grid-row: 1; border: 0; box-shadow: none; }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue-text { padding: clamp(16px, 2.6vw, 34px); }
 
@@ -715,6 +891,8 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay[data-layout="stage"] .cvn-main { display: block; background: transparent; }
 #chronicle-vn-overlay[data-layout="stage"] .cvn-stage { position: absolute; inset: 0; }
 #chronicle-vn-overlay[data-layout="stage"] .cvn-cast-layer { align-items: flex-end; padding: 10px 5% 0; }
+#chronicle-vn-overlay[data-layout="stage"] .cvn-active-actor-slot,
+#chronicle-vn-overlay[data-layout="stage"] .cvn-companion-grid { display: contents; }
 #chronicle-vn-overlay[data-layout="stage"] .cvn-actor { max-width: 34%; }
 #chronicle-vn-overlay[data-layout="stage"] .cvn-actor.is-user-sprite {
     position: absolute;
@@ -752,6 +930,24 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay[data-letterbox="vertical"] .cvn-letterbox { top: 0; bottom: 0; width: var(--cvn-letterbox-size, 5vw); height: auto; }
 #chronicle-vn-overlay[data-letterbox="vertical"] .cvn-letterbox-top { left: 0; right: auto; }
 #chronicle-vn-overlay[data-letterbox="vertical"] .cvn-letterbox-bottom { right: 0; left: auto; }
+
+
+@media (max-width: 760px) {
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main {
+        grid-template-rows: minmax(200px, 46%) minmax(0, 1fr);
+    }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer {
+        grid-template-columns: minmax(150px, 1.05fr) minmax(0, .95fr);
+        gap: 7px;
+        padding: 7px;
+    }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-companion-grid {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+    }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { font-size: .68rem; }
+}
 
 /* ------------------------- Navigation and input ----------------------- */
 #chronicle-vn-overlay .cvn-footer {
@@ -909,11 +1105,11 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 /* ------------------------------- Responsive ---------------------------- */
 @media (max-width: 820px) {
     #chronicle-vn-overlay { grid-template-rows: 38px minmax(0, 1fr) 38px auto; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(126px, 30%) minmax(0, 1fr); }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer { padding: 6px; gap: 5px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { min-height: 66px; gap: 5px; padding: 4px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 44px; height: 56px; flex-basis: 44px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 40px; font-size: 1rem; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 46%) minmax(0, 1fr); }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer { grid-template-columns: minmax(150px, 1.05fr) minmax(0, .95fr); gap: 8px; padding: 7px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { width: 100%; max-width: 100%; min-width: 0; gap: 4px; padding: 5px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: calc(100% - 26px); min-height: 0; flex: 1 1 auto; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 64px; height: 82px; font-size: 1rem; }
     #chronicle-vn-overlay .cvn-dialogue-text { padding: 12px 14px 16px; }
     #chronicle-vn-overlay .cvn-header { gap: 6px; padding-inline: 6px; }
     #chronicle-vn-overlay .cvn-header-status { display: none; }
@@ -925,12 +1121,38 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 
 @media (max-width: 560px) {
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(90px, 25%) minmax(0, 1fr); }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { flex-direction: column; min-height: 82px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: 58px; flex: 0 0 58px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { width: 100%; text-align: center; font-size: .65rem; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, 31%) minmax(0, 1fr); }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-stage { grid-column: 1; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--cvn-border); }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer {
+        display: grid;
+        grid-template-columns: minmax(88px, .92fr) minmax(0, 1.08fr);
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
+        padding: 4px;
+        gap: 5px;
+    }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-active-actor-slot { display: grid; min-width: 0; min-height: 0; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-companion-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        min-width: 0;
+        min-height: 0;
+        gap: 4px;
+        overflow: auto;
+    }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-companion-grid[data-count="1"] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+    }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { width: 100%; max-width: 100%; min-width: 0; min-height: 0; height: 100%; gap: 2px; padding: 2px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: calc(100% - 22px); min-height: 0; flex: 1 1 auto; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 42px; height: 60px; font-size: 1rem; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { width: 100%; text-align: center; font-size: .62rem; padding: 2px 1px; flex-basis: 20px; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-has-active="false"] .cvn-companion-grid { grid-column: 1 / -1; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-dialogue { grid-column: 1; grid-row: 2; }
     #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(72px, 22%) minmax(0, 1fr); }
-    #chronicle-vn-overlay .cvn-speaker-name { font-size: .95rem; }
+    #chronicle-vn-overlay .cvn-speaker-name-plate { font-size: .95rem; }
     #chronicle-vn-overlay .cvn-part-label { display: none; }
     #chronicle-vn-overlay.is-immersive .cvn-dialogue { left: 8px; right: 8px; bottom: 8px; max-height: 42vh; }
     #chronicle-vn-overlay.is-immersive .cvn-cast-layer { padding-inline: 8px; }

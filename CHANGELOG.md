@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.8.1 - Card layout and live card-index refinement
+
+- Increased the Cast Cards stage area and gave the active speaker a larger share of the cast width; companions remain in a separate clipped grid.
+- Corrected narrow-screen Cast Cards layout so the active-slot and companion-grid wrappers remain grid items rather than becoming flex children whose nested cards could overflow or overlap.
+- Reworded the presentation selector to describe the active portrait + companion grid.
+- Hardened the full-card-library index against in-place card renames and avatar changes, even when the `characters` array reference, length, first card, and last card remain unchanged.
+- Added structural regression tests for the dedicated top nameplate row, separate cast slots, contained sprite viewports, and the settings label.
+
+## 1.8.0 - cast composition and card-library speaker resolution
+
+
+- Replaced the equal-width card rail with a two-zone cast composition: one primary active-speaker portrait and a separate companion grid. Cards use isolated viewports and cannot overlap; one- and two-speaker scenes adapt to the available cast.
+- Reworked the compact Chat layout to show one primary portrait with a separate companion strip.
+- Kept the Stage layout layered by flattening the new card-slot wrappers with `display: contents` only in that presentation mode.
+- Isolated the dialogue nameplate from SillyTavern's `.ch_name` / `.name_text` rules and explicitly places it in the first grid row above the dialogue text.
+- Retained `.mes`, `.mes_block`, and `.mes_text` classes on the transient dialogue view so custom selectors such as `.mes[is_user="true"] .mes_text` continue to match, without relying on `.ch_name` for nameplate positioning.
+- Expanded speaker heading parsing to accept an exact standalone card name or expression heading on its own line, such as `Seraphina (emotion-0)` followed by dialogue on the next line.
+- Discover card-backed guest speakers from the full SillyTavern character library in both regular chats and groups, even when the card is not a current group member.
+- Kept quote-aware narration splitting: only paired quoted spans are attributed to the character by default; unquoted spans before/between/after quotes become Narrator parts. `Separate`, `Hide`, and `Speaker` modes remain available.
+- Prioritised the active speaker in the visible cast so the persona sprite cannot displace the active character when `maxCastSprites` is set to one.
+- Added regression tests for standalone card headings, single-chat guest cards, mixed narration and quote spans, and active-speaker sprite priority.
+
+## 1.7.0 - cast layout and quote-aware narration
+
+- Reworked Cast Cards into a primary-speaker portrait area plus a separate companion grid with isolated sprite viewports.
+- Enforced the speaker nameplate as the first grid row above rendered dialogue, independent of generic `.mes_block` / `.mes_text` layout rules.
+- Added quote-aware segmentation within a single paragraph. Paired quoted spans are character speech by default; unquoted descriptions become Narrator parts.
+- Added `Separate`, `Hide`, and `Speaker` modes, including multiple quoted spans and typographic quotation marks.
+- Preserved formatted text by cloning DOM ranges for narration and speech; source chat messages remain untouched.
+- Expanded tests for mixed narration/dialogue and card-backed speakers.
+
 ## 1.6.0 - sprite, fullscreen and dialogue UI fixes
 
 - Removed the virtual Narrator from the visual cast: Narrator remains a dialogue nameplate/attribution but never produces a sprite, avatar card, or initials placeholder.

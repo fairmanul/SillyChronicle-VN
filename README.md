@@ -1,4 +1,4 @@
-# Chronicle VN Reader 1.5.0
+# Chronicle VN Reader 1.8.1
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
 
@@ -114,12 +114,38 @@ The reader input forwards text to SillyTavern's native composer and send button.
 - The extension does not push messages into `context.chat` or rewrite JSONL history.
 - The overlay is removed when closed; native chat is revealed again. In fullscreen, the current SillyTavern `#bg1` background is copied into the VN scene because `#bg1` is outside the browser fullscreen element; changes to the active background are observed while the reader is open.
 
-## Recent presentation fixes (1.6.0)
+## Cast composition and quote-aware narration (1.8.1)
+
+The **Cast Cards** layout gives the active speaker a large, dedicated portrait area and puts companions in a separate, scrollable grid. The cast region uses a little over half of the reader height on desktop and keeps a larger share of its width for the active portrait. On narrow screens, the primary and companion slots remain a grid rather than collapsing into a flex row. A one-character scene centres its portrait; a two-character scene gives both sprites room; larger groups keep the speaking character visually dominant while companions occupy isolated tiles. Sprite viewports are clipped and independently sized, so transparent art cannot overlap other cards.
+
+The nameplate is a dedicated first grid row above dialogue text and does not use SillyTavern's `.ch_name` or `.name_text` classes. The transient dialogue view retains `.mes`, `.mes_block`, and `.mes_text` classes, including `is_user` state, so custom selectors such as `.mes[is_user="true"] .mes_text` can still match. The presentation overrides the nameplate row geometry without replacing the normal `.mes_text` styling.
+
+### Narration and quoted speech
+
+By default, only text inside paired quotation marks is attributed as a character's spoken dialogue. Unquoted text inside a character section becomes a separate Narrator part, including when narration and speech are mixed in one paragraph. For example:
+
+```text
+Seraphina:
+She turns toward the door. “Did you hear that?” Then she steps back.
+```
+
+This is displayed as three parts: Narrator description, Seraphina's quoted speech, Narrator description. The **Unquoted character text** setting offers three modes:
+
+- **Only quoted text is dialogue:** unquoted spans become Narrator parts (default).
+- **Hide unquoted descriptions:** omit unquoted spans.
+- **Keep everything under the character:** do not reclassify unquoted spans.
+
+Quote delimiters can optionally be hidden in the displayed dialogue. The underlying chat message and its quotation marks are never modified.
+
+Card-backed guest speakers are resolved against the complete SillyTavern character library by card name, then use the card avatar ID and expression-folder override to resolve sprites. This includes cards outside the current group and in ordinary single-character chats. The card lookup index is invalidated when a card is renamed or its avatar changes in place, even if the character array itself is unchanged. A heading can use `Seraphina:`, `Seraphina (emotion-0):`, or a standalone `Seraphina (emotion-0)` line followed by the dialogue.
+
+## Recent presentation fixes (1.8.1)
 
 - Narrator remains a label only and is excluded from the visual cast.
 - The current SillyTavern background is preserved in fullscreen.
 - Fullscreen keeps previous/next dialogue arrows.
-- The speaker nameplate is isolated from conflicting `.ch_name` theme rules, and Send is compact.
+- The speaker nameplate is isolated from conflicting `.ch_name` theme rules and remains above the dialogue text.
+- Cast Cards reserve a larger primary-speaker portrait area and a separate companion grid; active speakers retain priority over the user sprite at low cast limits.
 - Native SillyTavern Expression folder overrides are respected; `characters/Seraphina.png` with sprites in `characters/Seraphina/` resolves correctly.
 
 ## Development and tests

@@ -155,3 +155,159 @@ test('uses SillyTavern native expression folder override keyed by avatar basenam
     const { speakers, originalSpeaker } = buildSpeakerDirectory(context, message, settings);
     assert.deepEqual(originalSpeaker.spriteFolders, ['Seraphina/Winter', 'Seraphina', 'seraphina']);
 });
+
+
+test('discovers a card-backed guest speaker by its name even when not a group member', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Seraphina', avatar: 'Seraphina.png' });
+    const message = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Seraphina (emotion-0):\n“Do not mistake my silence for agreement.”',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const seraphina = speakers.find(item => item.name === 'Seraphina');
+
+    assert.ok(seraphina, 'card-library lookup should make the name a known speaker');
+    assert.equal(seraphina.avatar, 'Seraphina.png');
+    assert.deepEqual(seraphina.spriteFolders, ['Seraphina']);
+
+    const parts = buildMessageParts(context, { message, chatIndex: 2 }, settings);
+    assert.equal(parts.at(-1).speaker.name, 'Seraphina');
+    assert.equal(parts.at(-1).expressionName, 'emotion');
+    assert.equal(parts.at(-1).variantIndex, 0);
+});
+
+test('card-backed guest speaker is included in the visible cast', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Seraphina', avatar: 'Seraphina.png' });
+    const message = { name: 'Yar', original_avatar: 'yar-card.png', is_user: false, mes: 'Seraphina:\n“Hello.”' };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const seraphina = speakers.find(item => item.name === 'Seraphina');
+    const cast = buildVisibleCast(context, message, seraphina, settings);
+    assert.ok(cast.some(item => item.avatar === 'Seraphina.png'));
+});
+
+test('does not promote unknown prose labels to card speakers', () => {
+    const context = makeGroupContext();
+    const message = { name: 'Yar', original_avatar: 'yar-card.png', is_user: false, mes: 'North: the wind is cold.' };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    assert.ok(!speakers.some(item => item.name === 'North'));
+});
+
+
+test('resolves card-backed speaker headings from rendered paragraph HTML', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Seraphina', avatar: 'Seraphina.png' });
+    const message = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: '<p>Seraphina (emotion-0):</p><p>“You should not be here.”</p>',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const seraphina = speakers.find(item => item.name === 'Seraphina');
+    assert.ok(seraphina);
+    assert.equal(seraphina.avatar, 'Seraphina.png');
+    assert.deepEqual(seraphina.spriteFolders, ['Seraphina']);
+});
+
+
+test('refreshes the cached card-name index when a card changes in the middle of the library', () => {
+    const context = makeGroupContext();
+    context.characters.push(
+        { name: 'Old Guest', avatar: 'old-guest.png' },
+        { name: 'Tail Card', avatar: 'tail.png' },
+    );
+    const firstMessage = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Old Guest:\n“Hello.”',
+    };
+    const firstDirectory = buildSpeakerDirectory(context, firstMessage, settings);
+    assert.ok(firstDirectory.speakers.some(item => item.name === 'Old Guest'));
+
+    context.characters[2] = { name: 'Seraphina', avatar: 'Seraphina.png' };
+    const nextMessage = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Seraphina:\n“Hello.”',
+    };
+    const nextDirectory = buildSpeakerDirectory(context, nextMessage, settings);
+    assert.ok(nextDirectory.speakers.some(item => item.name === 'Seraphina'));
+    assert.ok(!nextDirectory.speakers.some(item => item.name === 'Old Guest'));
+});
+
+
+test('discovers a full-library guest from a standalone card heading without a colon', () => {
+    const context = makeGroupContext();
+    context.characters.push({ name: 'Seraphina', avatar: 'Seraphina.png' });
+    const message = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Seraphina (emotion-0)\n“Do not mistake my silence for agreement.”',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const seraphina = speakers.find(item => item.name === 'Seraphina');
+    assert.ok(seraphina, 'standalone heading should resolve through the full Tavern card library');
+    assert.equal(seraphina.avatar, 'Seraphina.png');
+    const parts = buildMessageParts(context, { message, chatIndex: 3 }, settings);
+    assert.equal(parts[0].speaker.name, 'Seraphina');
+    assert.equal(parts[0].expressionName, 'emotion');
+    assert.equal(parts[0].variantIndex, 0);
+});
+
+test('resolves a card speaker in a regular single-character chat, not only groups', () => {
+    const context = {
+        groupId: null,
+        characterId: 0,
+        name1: 'Manul',
+        name2: 'Yar',
+        characters: [
+            { name: 'Yar', avatar: 'yar-card.png' },
+            { name: 'Seraphina', avatar: 'Seraphina.png' },
+        ],
+        chat: [],
+    };
+    const message = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Seraphina:\n“Hello.”',
+    };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const seraphina = speakers.find(item => item.name === 'Seraphina');
+    assert.equal(seraphina?.avatar, 'Seraphina.png');
+    const cast = buildVisibleCast(context, message, seraphina, settings);
+    assert.ok(cast.some(item => item.id === seraphina.id));
+});
+
+test('active speaker keeps priority over user sprite when cast limit is one', () => {
+    const context = makeGroupContext();
+    const message = { name: 'Yar', original_avatar: 'yar-card.png', is_user: false, mes: 'Hello' };
+    const { speakers } = buildSpeakerDirectory(context, message, settings);
+    const active = speakers.find(item => item.name === 'Yar');
+    const cast = buildVisibleCast(context, message, active, {
+        ...settings,
+        showUserSprites: true,
+        maxCastSprites: 1,
+    });
+    assert.equal(cast.length, 1);
+    assert.equal(cast[0].id, active.id);
+});
+
+test('refreshes the card index after an in-place card rename and avatar change', () => {
+    const context = makeGroupContext();
+    const guest = { name: 'Old Guest', avatar: 'old-guest.png' };
+    context.characters.push(guest, { name: 'Tail Card', avatar: 'tail.png' });
+    const firstMessage = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Old Guest:\n“Hello.”',
+    };
+    assert.ok(buildSpeakerDirectory(context, firstMessage, settings).speakers.some(item => item.name === 'Old Guest'));
+
+    // SillyTavern can update a card object without replacing context.characters.
+    guest.name = 'Seraphina';
+    guest.avatar = 'Seraphina.png';
+    const nextMessage = {
+        name: 'Yar', original_avatar: 'yar-card.png', is_user: false,
+        mes: 'Seraphina:\n“Hello.”',
+    };
+    const directory = buildSpeakerDirectory(context, nextMessage, settings);
+    const seraphina = directory.speakers.find(item => item.name === 'Seraphina');
+    assert.ok(seraphina);
+    assert.equal(seraphina.avatar, 'Seraphina.png');
+    assert.ok(!directory.speakers.some(item => item.name === 'Old Guest'));
+});

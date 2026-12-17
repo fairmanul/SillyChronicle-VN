@@ -111,7 +111,7 @@ function makeSettingsMarkup() {
                     <div class="cvn-control">
                         <label for="cvn-layout">Presentation</label>
                         <select id="cvn-layout" data-setting="layout">
-                            <option value="conversation">Conversation · sprite rail beside dialogue</option>
+                            <option value="conversation">Cast cards · active portrait + companion grid</option>
                             <option value="chat">Chat · compact transcript-style reading</option>
                             <option value="stage">VN stage · layered character sprites</option>
                         </select>
@@ -126,6 +126,13 @@ function makeSettingsMarkup() {
                     ${makeCheckbox('cvn-use-st-formatting', 'Render with SillyTavern formatting (Regex, Markdown and sanitized HTML)', 'useSTFormatting')}
                     ${makeCheckbox('cvn-show-header', 'Show reader title and counters', 'showHeader')}
                     ${makeCheckbox('cvn-show-speaker-name', 'Show speaker name plate', 'showSpeakerName')}
+                    ${makeSelect('cvn-narration-mode', 'Unquoted character text', 'narrationMode', [
+                        { value: 'separate', label: 'Only quoted text is dialogue; all other character text becomes Narrator' },
+                        { value: 'hide', label: 'Hide unquoted descriptions' },
+                        { value: 'speaker', label: 'Keep everything under the character' },
+                    ])}
+                    ${makeCheckbox('cvn-hide-dialogue-quotes', 'Hide quotation marks in displayed dialogue', 'hideDialogueQuotes')}
+                    <p class="cvn-help">Quote-aware mode: only text inside paired quotation marks is character dialogue. Unquoted descriptions become Narrator parts, even when they appear before or after a quote in the same paragraph. For example: She smiles. “Stay close.” Then she turns away. These become three separate parts. The Speaker option keeps all text under the character; Hide omits unquoted descriptions.</p>
                     ${makeCheckbox('cvn-keyboard-navigation', 'Enable keyboard navigation', 'keyboardNavigation')}
                     <p class="cvn-help">Enter sends; Shift+Enter inserts a new line. Left/Right changes parts. Escape exits fullscreen or closes the reader. The reader composer sends through SillyTavern, so slash commands work normally.</p>
                 </details>

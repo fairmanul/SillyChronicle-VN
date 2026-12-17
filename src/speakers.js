@@ -47,10 +47,9 @@ function getAvatarFallback(context, avatar) {
 function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settings, context }) {
     const customOverride = parseFolderOverrides(settings.characterFolderOverrides).get(normalize(name));
     const nativeOverride = kind === 'character' ? getNativeExpressionOverride(context, avatar) : '';
-    // Match SillyTavern's native folder rule: the character's display name is
-    // the default folder; expressionOverrides are keyed by the avatar filename
-    // (without its extension) and point to an alternate folder/costume.
-    // Chronicle's explicit per-character override takes precedence over ST's.
+    // Native Expression Overrides use the avatar filename stem as their key.
+    // Custom Chronicle folders take precedence, followed by ST's native override,
+    // the card name, and finally the avatar filename stem.
     const folders = [customOverride, nativeOverride, ...spriteFolders].filter(Boolean);
     return {
         id,
@@ -58,14 +57,141 @@ function createSpeaker({ id, name, kind, avatar = '', spriteFolders = [], settin
         kind,
         avatar,
         spriteFolders: [...new Set(folders)],
-        avatarFallback: kind === 'user' ? '' : getAvatarFallback(context, avatar),
+        avatarFallback: kind === 'user' || kind === 'narrator' ? '' : getAvatarFallback(context, avatar),
     };
 }
 
+function charactersOf(context) {
+    return Array.isArray(context?.characters) ? context.characters : [];
+}
+
+// The full Tavern card library can be large. Keep a weakly-held index per
+// characters array, similar to Teyvat's card-index.js, rather than scanning all
+// cards for every speaker heading on every page render.
+const cardLibraryIndexes = new WeakMap();
+
+function buildCardLibraryIndex(cards) {
+    const byAvatar = new Map();
+    const byName = new Map();
+    for (let index = 0; index < cards.length; index++) {
+        const card = cards[index];
+        if (card?.avatar != null && !byAvatar.has(String(card.avatar))) {
+            byAvatar.set(String(card.avatar), index);
+        }
+        const name = normalize(card?.name);
+        if (name && !byName.has(name)) byName.set(name, index);
+    }
+    const cached = {
+        // SillyTavern can mutate a card's name/avatar in place without
+        // replacing the `characters` array or changing its length. A cheap
+        // identity snapshot keeps the lookup index correct after renames.
+        signature: JSON.stringify(cards.map(card => [
+            String(card?.avatar ?? ''),
+            normalize(card?.name),
+        ])),
+        byAvatar,
+        byName,
+    };
+    cardLibraryIndexes.set(cards, cached);
+    return cached;
+}
+
+function cardLibraryIndex(cards) {
+    const cached = cardLibraryIndexes.get(cards);
+    const signature = JSON.stringify(cards.map(card => [
+        String(card?.avatar ?? ''),
+        normalize(card?.name),
+    ]));
+    if (cached && cached.signature === signature) return cached;
+    return buildCardLibraryIndex(cards);
+}
+
+function cardByAvatar(context, avatar) {
+    if (!avatar) return undefined;
+    const cards = charactersOf(context);
+    if (!cards.length) return undefined;
+    let index = cardLibraryIndex(cards);
+    let position = index.byAvatar.get(String(avatar));
+    if (position !== undefined && String(cards[position]?.avatar ?? '') !== String(avatar)) {
+        index = buildCardLibraryIndex(cards);
+        position = index.byAvatar.get(String(avatar));
+    }
+    if (position === undefined) {
+        const found = cards.find(card => String(card?.avatar ?? '') === String(avatar));
+        if (found) buildCardLibraryIndex(cards);
+        return found;
+    }
+    return cards[position];
+}
+
+function cardByName(context, name, preferredAvatar = '') {
+    const key = normalize(name);
+    if (!key) return undefined;
+    const cards = charactersOf(context);
+    if (!cards.length) return undefined;
+    let index = cardLibraryIndex(cards);
+    let position = index.byName.get(key);
+    if (position !== undefined && normalize(cards[position]?.name) !== key) {
+        index = buildCardLibraryIndex(cards);
+        position = index.byName.get(key);
+    }
+    if (position === undefined) {
+        const found = cards.find(card => normalize(card?.name) === key);
+        if (found) {
+            buildCardLibraryIndex(cards);
+            position = cardLibraryIndex(cards).byName.get(key);
+        }
+    }
+    if (position === undefined) return undefined;
+    const first = cards[position];
+    if (!preferredAvatar || first.avatar === preferredAvatar) return first;
+    // Duplicate display names are rare; preserve the previous behavior of
+    // preferring a matching avatar while otherwise using the first library hit.
+    return cards.slice(position + 1).find(card => normalize(card?.name) === key && card.avatar === preferredAvatar) ?? first;
+}
+
 /**
- * Build the known speakers for the selected conversation.
- * Group member records remain character cards; a virtual Narrator is only
- * created when no matching card exists in the active cast.
+ * Extract only line-leading labels. The result is used to resolve names against
+ * the actual Tavern card library; arbitrary prose such as "North: the wind..."
+ * is not promoted to a speaker unless a matching character card exists.
+ */
+export function extractSpeakerHeadingNames(source) {
+    const normalizedSource = String(source ?? '')
+        .replace(/<br\s*\/?\s*>/gi, '\n')
+        .replace(/<\/(?:p|div|blockquote)\s*>/gi, '\n');
+    const names = [];
+    const labelPattern = /^\s*(?:\*\*|__|\*|_)?\s*\[?([\p{L}\p{N}][\p{L}\p{M}\p{N}'’._ -]{0,59}?)\]?\s*(?:\(([^)\r\n]{1,40})\)|\[([^\]\r\n]{1,40})\])?\s*(?:\*\*|__|\*|_)?\s*[:：]\s*/u;
+    const standalonePattern = /^\s*(?:\*\*|__|\*|_)?\s*\[?([\p{L}\p{N}][\p{L}\p{M}\p{N}'’._ -]{0,59}?)\]?(?:\s*(?:\(([^)\r\n]{1,40})\)|\[([^\]\r\n]{1,40})\]))?\s*(?:\*\*|__|\*|_)?\s*$/u;
+    for (const line of normalizedSource.split(/\r\n|\r|\n/)) {
+        const clean = line.replace(/<[^>]*>/g, '');
+        const match = clean.match(labelPattern) || clean.match(standalonePattern);
+        const name = match?.[1]?.trim();
+        if (name && !names.some(item => normalize(item) === normalize(name))) names.push(name);
+    }
+    return names;
+}
+
+function makeCardSpeaker(context, card, settings) {
+    if (!card?.name) return null;
+    const avatar = String(card.avatar ?? '');
+    return createSpeaker({
+        id: `character:${avatar || normalize(card.name)}`,
+        name: card.name,
+        kind: 'character',
+        avatar,
+        spriteFolders: [card.name, withoutExtension(avatar)],
+        settings,
+        context,
+    });
+}
+
+/**
+ * Build the known speakers for this message.
+ *
+ * In addition to the active character/group, discover card-backed names used
+ * as explicit speaker headings in the message. This mirrors Teyvat's
+ * cardByName/cardByAvatar lookup and allows an AI to voice another card from
+ * the Tavern library without requiring a manual extra-speaker entry.
  */
 export function buildSpeakerDirectory(context, message, settings) {
     const speakers = [];
@@ -78,36 +204,21 @@ export function buildSpeakerDirectory(context, message, settings) {
     const group = context?.groupId
         ? context.groups?.find(item => String(item.id) === String(context.groupId))
         : null;
+    const activeMembers = new Set();
+    const disabledMembers = new Set(group?.disabled_members ?? []);
 
     if (group) {
-        const disabled = new Set(group.disabled_members ?? []);
         for (const avatar of group.members ?? []) {
-            if (disabled.has(avatar)) continue;
-            const character = context.characters?.find(item => item.avatar === avatar);
-            if (!character?.name) continue;
-            add(createSpeaker({
-                id: `character:${avatar}`,
-                name: character.name,
-                kind: 'character',
-                avatar,
-                spriteFolders: [character.name, withoutExtension(avatar)],
-                settings,
-                context,
-            }));
+            if (!avatar || disabledMembers.has(avatar)) continue;
+            activeMembers.add(String(avatar));
+            const card = cardByAvatar(context, avatar);
+            const speaker = makeCardSpeaker(context, card, settings);
+            if (speaker) add(speaker);
         }
     } else if (context?.characterId !== undefined && context?.characterId !== null && Number.isInteger(Number(context.characterId))) {
-        const character = context.characters?.[Number(context.characterId)];
-        if (character?.name) {
-            add(createSpeaker({
-                id: `character:${character.avatar ?? character.name}`,
-                name: character.name,
-                kind: 'character',
-                avatar: character.avatar,
-                spriteFolders: [character.name, withoutExtension(character.avatar)],
-                settings,
-                context,
-            }));
-        }
+        const card = charactersOf(context)[Number(context.characterId)];
+        const speaker = makeCardSpeaker(context, card, settings);
+        if (speaker) add(speaker);
     }
 
     const personaName = String(context?.name1 || 'User').trim();
@@ -119,18 +230,26 @@ export function buildSpeakerDirectory(context, message, settings) {
     const userMessage = Boolean(message?.is_user);
     const ownerName = userMessage ? (message?.name || personaName) : (message?.name || context?.name2 || 'Character');
     const ownerAvatar = message?.original_avatar || '';
-    if (userMessage && normalize(ownerName) !== normalize(personaName)) {
+
+    // The message owner is authoritative. Resolve by avatar first, then by card
+    // name, as a group member can be present even if context.characters ordering
+    // or the current group cache changed since the message was stored.
+    if (!userMessage) {
+        const ownerCard = cardByAvatar(context, ownerAvatar) || cardByName(context, ownerName, ownerAvatar);
+        if (ownerCard) add(makeCardSpeaker(context, ownerCard, settings));
+        else if (!speakers.some(item => normalize(item.name) === normalize(ownerName))) {
+            add(createSpeaker({
+                id: `message-owner:${ownerAvatar || ownerName}`,
+                name: ownerName,
+                kind: 'character',
+                avatar: ownerAvatar,
+                spriteFolders: [ownerName, withoutExtension(ownerAvatar)],
+                settings,
+                context,
+            }));
+        }
+    } else if (normalize(ownerName) !== normalize(personaName)) {
         add(createSpeaker({ id: `user-message:${ownerName}`, name: ownerName, kind: 'user', settings, context }));
-    } else if (!userMessage && !speakers.some(item => normalize(item.name) === normalize(ownerName))) {
-        add(createSpeaker({
-            id: `message-owner:${ownerAvatar || ownerName}`,
-            name: ownerName,
-            kind: 'character',
-            avatar: ownerAvatar,
-            spriteFolders: [ownerName, withoutExtension(ownerAvatar)],
-            settings,
-            context,
-        }));
     }
 
     const narratorName = String(settings.narratorName || 'Narrator').trim();
@@ -145,8 +264,27 @@ export function buildSpeakerDirectory(context, message, settings) {
         }));
     }
 
+    // Resolve headings against the complete Tavern character library. A card
+    // that is not a group member can still be explicitly voiced in one message.
+    // Disabled members remain disabled unless a user deliberately labels them
+    // as an external guest (not possible when the same avatar belongs to group).
+    for (const headingName of extractSpeakerHeadingNames(message?.mes)) {
+        if (normalize(headingName) === normalize(narratorName)
+            || normalize(headingName) === normalize(personaName)
+            || speakers.some(item => normalize(item.name) === normalize(headingName))) continue;
+        const card = cardByName(context, headingName, ownerAvatar);
+        if (!card) continue;
+        if (group && group.members?.includes(card.avatar) && disabledMembers.has(card.avatar)) continue;
+        add(makeCardSpeaker(context, card, settings));
+    }
+
     for (const name of splitNames(settings.extraSpeakerNames)) {
         if (speakers.some(item => normalize(item.name) === normalize(name))) continue;
+        const card = cardByName(context, name, ownerAvatar);
+        if (card) {
+            add(makeCardSpeaker(context, card, settings));
+            continue;
+        }
         add(createSpeaker({
             id: `extra:${normalize(name)}`,
             name,
@@ -163,7 +301,7 @@ export function buildSpeakerDirectory(context, message, settings) {
             ?? speakers.find(item => normalize(item.name) === normalize(ownerName));
 
     const originalSpeaker = messageSpeaker ?? createSpeaker({
-        id: userMessage ? 'user' : `message-owner:${ownerName}`,
+        id: userMessage ? 'user' : `message-owner:${ownerAvatar || ownerName}`,
         name: ownerName,
         kind: userMessage ? 'user' : 'character',
         avatar: ownerAvatar,
@@ -172,24 +310,28 @@ export function buildSpeakerDirectory(context, message, settings) {
         context,
     });
 
-    return { speakers: speakers.map(({ _key, ...speaker }) => speaker), originalSpeaker };
+    // Keep the active membership set exposed for callers/tests, without adding
+    // mutable state to the original SillyTavern context or message.
+    return {
+        speakers: speakers.map(({ _key, ...speaker }) => speaker),
+        originalSpeaker,
+        activeMemberAvatars: activeMembers,
+    };
 }
 
 /**
  * Return the cast to show behind a dialogue part. In group chats this includes
- * companions even when they are not the active speaker. A virtual narrator or
- * custom NPC appears when that speaker is actually speaking.
+ * known cast cards plus explicitly voiced card-backed guests. Narrator is only
+ * a name plate and never occupies a sprite slot.
  */
 export function buildVisibleCast(context, message, activeSpeaker, settings) {
     const { speakers } = buildSpeakerDirectory(context, message, settings);
     const activeId = activeSpeaker?.id;
     const activeIsUser = activeSpeaker?.kind === 'user';
+    const activeAllowed = Boolean(activeSpeaker && activeSpeaker.kind !== 'narrator'
+        && (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites));
 
-    // Ordinary companions obey the cast setting. The user's persona is a separate
-    // opt-in layer and remains pinned beside the scene even when companions are hidden.
-    // Narrator is a dialogue attribution only. It must never occupy a sprite
-    // slot or produce a placeholder/avatar card, even when narration is active.
-    let cast = settings.showCompanions
+    let companions = settings.showCompanions
         ? speakers.filter(speaker => {
             if (speaker.kind === 'user' || speaker.kind === 'narrator') return false;
             if (speaker.id?.startsWith('extra:') || speaker.id?.startsWith('message-owner:')) {
@@ -197,41 +339,26 @@ export function buildVisibleCast(context, message, activeSpeaker, settings) {
             }
             return settings.showCharacterSprites;
         })
-        : [activeSpeaker].filter(speaker => speaker && speaker.kind !== 'user' && speaker.kind !== 'narrator');
+        : [];
 
-    if (settings.autoHideSprites) {
-        cast = cast.filter(speaker => speaker.id === activeId);
+    if (settings.autoHideSprites) companions = companions.filter(speaker => speaker.id === activeId);
+
+    // The active speaker always owns the first cast slot. Persona art is an
+    // additional sprite and must never replace the current speaker when the
+    // visible-cast limit is small (particularly maxCastSprites = 1).
+    const ordered = [];
+    if (activeAllowed) ordered.push(activeSpeaker);
+    for (const speaker of companions) {
+        if (!ordered.some(item => item.id === speaker.id)) ordered.push(speaker);
     }
 
     if (settings.showUserSprites) {
         const userSpeaker = speakers.find(speaker => speaker.kind === 'user');
-        if (userSpeaker && !cast.some(speaker => speaker.id === userSpeaker.id)) cast.push(userSpeaker);
+        if (userSpeaker && !ordered.some(item => item.id === userSpeaker.id)) ordered.push(userSpeaker);
     }
 
-    if (activeSpeaker && activeSpeaker.kind !== 'narrator' && !cast.some(speaker => speaker.id === activeId)) {
-        const allowed = activeIsUser ? settings.showUserSprites : settings.showCharacterSprites;
-        if (allowed) cast.unshift(activeSpeaker);
-    }
-
-    // Keep the active speaker and the persona pinned even when the cast is capped.
-    const unique = [];
-    for (const speaker of cast) {
-        if (!speaker || unique.some(item => item.id === speaker.id)) continue;
-        unique.push(speaker);
-    }
     const limit = Math.max(1, Number(settings.maxCastSprites) || 6);
-    let capped = unique.slice(0, limit);
-    if (activeSpeaker && activeSpeaker.kind !== 'narrator'
-        && (activeIsUser ? settings.showUserSprites : settings.showCharacterSprites)
-        && !capped.some(speaker => speaker.id === activeId)) {
-        capped.splice(Math.max(0, capped.length - 1), 1, activeSpeaker);
-    }
-    const user = unique.find(speaker => speaker.kind === 'user');
-    if (user && settings.showUserSprites && !capped.some(speaker => speaker.id === user.id)) {
-        if (capped.length >= limit) capped[capped.length - 1] = user;
-        else capped.push(user);
-    }
-    return capped;
+    return ordered.slice(0, limit);
 }
 
 /** True for messages that should appear in the reader's history. */

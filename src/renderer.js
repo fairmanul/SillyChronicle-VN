@@ -1,6 +1,7 @@
 import { applyChatAnchor } from './anchor.js';
 import { buildPresentationParts } from './parser.js';
 import { buildSpeakerDirectory, buildVisibleCast, isNavigableMessage } from './speakers.js';
+import { splitSpeechText, dialoguePresentation } from './dialogue-formatting.js';
 import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot } from './scene-background.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
@@ -202,6 +203,63 @@ function safeColor(value, fallback) {
     return /^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? value : fallback;
 }
 
+function cloneFragmentRange(fragment, startOffset, endOffset) {
+    const doc = fragment.ownerDocument;
+    const walker = doc.createTreeWalker(fragment, doc.defaultView?.NodeFilter?.SHOW_TEXT ?? 4);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    if (!nodes.length) return doc.createDocumentFragment();
+
+    const locate = (offset, preferNext) => {
+        let consumed = 0;
+        for (let index = 0; index < nodes.length; index++) {
+            const node = nodes[index];
+            const end = consumed + node.data.length;
+            if (offset < end || (offset === end && (!preferNext || index === nodes.length - 1))) {
+                return [node, Math.max(0, Math.min(node.data.length, offset - consumed))];
+            }
+            if (offset === consumed && preferNext) return [node, 0];
+            consumed = end;
+        }
+        const last = nodes.at(-1);
+        return [last, last.data.length];
+    };
+
+    const range = doc.createRange();
+    range.setStart(...locate(startOffset, true));
+    range.setEnd(...locate(endOffset, false));
+    const copy = range.cloneContents();
+    copy.querySelectorAll?.('[id]').forEach(element => element.removeAttribute('id'));
+    copy.querySelectorAll?.('[autoplay]').forEach(element => element.removeAttribute('autoplay'));
+    return copy;
+}
+
+/**
+ * Split a formatted character paragraph into Narrator description and quoted
+ * character speech. The source fragment is already detached, and every output
+ * is a cloned DOM Range so Markdown/HTML styling is retained.
+ */
+function splitCharacterFragment(fragment, speaker, narrationMode) {
+    if (speaker?.kind !== 'character' || narrationMode === 'speaker') {
+        return [{ kind: speaker?.kind || 'narrator', fragment, text: fragment.textContent || '' }];
+    }
+    // Quotes inside code are examples, not spoken dialogue.
+    if (fragment.querySelector?.('pre,code')) {
+        return narrationMode === 'hide' ? [] : [{ kind: 'narrator', fragment, text: fragment.textContent || '' }];
+    }
+
+    const text = fragment.textContent || '';
+    const segments = splitSpeechText(text);
+    return segments
+        .filter(segment => !(segment.kind === 'narration' && narrationMode === 'hide'))
+        .map(segment => ({
+            kind: segment.kind,
+            text: segment.text,
+            fragment: cloneFragmentRange(fragment, segment.start, segment.end),
+        }))
+        .filter(segment => segment.fragment.textContent.trim() || segment.fragment.querySelector?.('img,video,audio,iframe'));
+}
+
 export class VNRenderer {
     constructor({ contextProvider, spriteRepository, onNavigate, onClose, onSend, onFullscreen }) {
         this.contextProvider = contextProvider;
@@ -270,9 +328,9 @@ export class VNRenderer {
         this.dialogue.setAttribute('is_system', 'false');
         this.dialogueBlock = createElement('div', 'cvn-dialogue-block mes_block');
         this.dialogueTopline = createElement('div', 'cvn-dialogue-topline');
-        this.speakerNameBlock = createElement('div', 'cvn-speaker-name ch_name');
+        this.speakerNameBlock = createElement('div', 'cvn-speaker-name-plate');
         this.speakerNameBlock.setAttribute('data-chronicle-speaker-name', 'true');
-        this.speakerName = createElement('span', 'name_text', 'Narrator');
+        this.speakerName = createElement('span', 'cvn-speaker-name-text', 'Narrator');
         this.speakerNameBlock.append(this.speakerName);
         this.partLabel = createElement('div', 'cvn-part-label', 'PART 1');
         this.dialogueTopline.append(this.speakerNameBlock, this.partLabel);
@@ -484,12 +542,20 @@ export class VNRenderer {
     }
 
     async renderCast(context, message, part, settings, sequence) {
-        const cast = buildVisibleCast(context, message, part.speaker, settings);
-        const castWithSprites = await Promise.all(cast.map(async speaker => {
-            const isActive = speaker.id === part.speaker?.id;
+        const stageSpeaker = part.stageSpeaker ?? part.speaker;
+        const cast = buildVisibleCast(context, message, stageSpeaker, settings);
+        const orderedCast = [...cast].sort((left, right) => {
+            if (left.id === stageSpeaker?.id) return -1;
+            if (right.id === stageSpeaker?.id) return 1;
+            if (left.kind === 'user') return 1;
+            if (right.kind === 'user') return -1;
+            return 0;
+        });
+        const castWithSprites = await Promise.all(orderedCast.map(async speaker => {
+            const isActive = speaker.id === stageSpeaker?.id;
             const presentation = {
-                expressionName: isActive ? part.expressionName : settings.defaultExpression,
-                variantIndex: isActive ? part.variantIndex : null,
+                expressionName: isActive ? (part.stageExpressionName || part.expressionName) : settings.defaultExpression,
+                variantIndex: isActive ? (Number.isInteger(part.stageVariantIndex) ? part.stageVariantIndex : part.variantIndex) : null,
             };
             const sprite = await this.spriteRepository.resolveSpeakerSprite(speaker, presentation, settings);
             return { speaker, sprite, isActive };
@@ -498,6 +564,14 @@ export class VNRenderer {
 
         this.castLayer.replaceChildren();
         this.actorNodes.clear();
+        const activeSlot = createElement('div', 'cvn-active-actor-slot');
+        const companionGrid = createElement('div', 'cvn-companion-grid');
+        const hasActive = castWithSprites.some(actor => actor.isActive);
+        this.castLayer.dataset.castCount = String(castWithSprites.length);
+        this.castLayer.dataset.hasActive = String(hasActive);
+        const companionCount = castWithSprites.filter(actor => !actor.isActive).length;
+        this.castLayer.dataset.companionCount = String(companionCount);
+        companionGrid.dataset.count = String(companionCount);
         for (const actor of castWithSprites) {
             const nodes = makeActorCard(actor.speaker);
             nodes.card.classList.toggle('is-speaking', actor.isActive);
@@ -529,9 +603,11 @@ export class VNRenderer {
                 nodes.card.classList.add('is-placeholder-only');
             }
 
-            this.castLayer.append(nodes.card);
+            (actor.isActive ? activeSlot : companionGrid).append(nodes.card);
             this.actorNodes.set(actor.speaker.id, nodes);
         }
+        if (activeSlot.childElementCount) this.castLayer.append(activeSlot);
+        if (companionGrid.childElementCount) this.castLayer.append(companionGrid);
         this.castLayer.classList.toggle('is-empty', castWithSprites.length === 0);
     }
 
@@ -547,13 +623,76 @@ export class VNRenderer {
     }
 
     async buildPages(context, item, settings) {
+        const { speakers, originalSpeaker } = buildSpeakerDirectory(context, item.message, settings);
         const sections = buildMessageParts(context, item, settings);
+        const narrator = speakers.find(speaker => speaker.kind === 'narrator')
+            || { id: 'narrator', name: settings.narratorName || 'Narrator', kind: 'narrator', spriteFolders: [] };
         const pages = [];
+        let previousVisualSpeaker = originalSpeaker && originalSpeaker.kind !== 'narrator'
+            ? { speaker: originalSpeaker, expressionName: settings.defaultExpression || 'neutral', variantIndex: null }
+            : null;
+
         for (const section of sections) {
             const fragments = this.formatSpeakerPage(context, section, item.message, settings);
-            for (const fragment of fragments) {
-                if (!fragment.textContent?.trim() && !fragment.querySelector?.('img,video,audio,iframe')) continue;
-                pages.push({ ...section, fragment, pageIndex: pages.length });
+            for (const sourceFragment of fragments) {
+                const pageText = sourceFragment.textContent || '';
+                if (!pageText.trim() && !sourceFragment.querySelector?.('img,video,audio,iframe')) continue;
+
+                const pieces = splitCharacterFragment(sourceFragment, section.speaker, settings.narrationMode);
+                for (const piece of pieces) {
+                    const isNarration = piece.kind === 'narration' || piece.kind === 'narrator';
+                    let speaker = isNarration
+                        ? narrator
+                        : section.speaker;
+                    let stageSpeaker = section.speaker?.kind === 'narrator'
+                        ? previousVisualSpeaker?.speaker || null
+                        : section.speaker;
+                    let stageExpressionName = section.expressionName || settings.defaultExpression || 'neutral';
+                    let stageVariantIndex = section.variantIndex;
+                    let fragment = piece.fragment;
+
+                    if (isNarration) {
+                        // Descriptive prose inside a character section belongs to
+                        // Narrator, but keeps that character visually on stage.
+                        if (section.speaker?.kind === 'character') {
+                            stageSpeaker = section.speaker;
+                            previousVisualSpeaker = {
+                                speaker: section.speaker,
+                                expressionName: section.expressionName || settings.defaultExpression || 'neutral',
+                                variantIndex: section.variantIndex,
+                            };
+                        } else if (previousVisualSpeaker) {
+                            stageSpeaker = previousVisualSpeaker.speaker;
+                            stageExpressionName = previousVisualSpeaker.expressionName;
+                            stageVariantIndex = previousVisualSpeaker.variantIndex;
+                        } else {
+                            stageSpeaker = null;
+                        }
+                    } else if (section.speaker?.kind === 'character' || section.speaker?.kind === 'user') {
+                        previousVisualSpeaker = {
+                            speaker: section.speaker,
+                            expressionName: section.expressionName || settings.defaultExpression || 'neutral',
+                            variantIndex: section.variantIndex,
+                        };
+                    }
+
+                    if (!isNarration && settings.hideDialogueQuotes) {
+                        fragment = dialoguePresentation(fragment, { hideDialogueQuotes: true });
+                    }
+
+                    pages.push({
+                        ...section,
+                        speaker,
+                        stageSpeaker,
+                        stageExpressionName,
+                        stageVariantIndex,
+                        isNarration,
+                        isDialogue: !isNarration,
+                        fragment,
+                        text: piece.text,
+                        pageIndex: pages.length,
+                    });
+                }
             }
         }
         return pages;
