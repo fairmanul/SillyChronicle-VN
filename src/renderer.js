@@ -527,9 +527,15 @@ export class VNRenderer {
             'cvn-immersive-message-nav cvn-immersive-jump-end', '⇊', 'Jump to the latest message',
             () => this.onNavigate?.('latest'),
         );
+        // Part navigation floats at the scene edges. Whole-message navigation
+        // lives inside the dialogue nameplate so it never covers readable text.
         this.immersiveControls.append(
             this.immersivePreviousButton,
             this.immersiveNextButton,
+        );
+        this.messageNavigation = createElement('div', 'cvn-message-navigation');
+        this.messageNavigation.setAttribute('aria-label', 'Message navigation');
+        this.messageNavigation.append(
             this.immersivePreviousMessageButton,
             this.immersiveNextMessageButton,
             this.immersiveJumpToEndButton,
@@ -550,7 +556,7 @@ export class VNRenderer {
         this.speakerName = createElement('span', 'cvn-speaker-name-text', 'Narrator');
         this.speakerNameBlock.append(this.speakerName);
         this.partLabel = createElement('div', 'cvn-part-label', 'PART 1');
-        this.dialogueTopline.append(this.speakerNameBlock, this.partLabel);
+        this.dialogueTopline.append(this.speakerNameBlock, this.partLabel, this.messageNavigation);
         // Keep SillyTavern's .mes_text hook in the rendered subtree so theme CSS,
         // scoped regex styles and existing user selectors continue to apply.
         this.dialogueText = createElement('div', 'cvn-dialogue-text mes_text');
@@ -881,12 +887,14 @@ export class VNRenderer {
         const companionGrid = createElement('div', 'cvn-companion-grid');
         const hasActive = visibleActors.some(actor => actor.isActive && !(actor.speaker.kind === 'user' && settings.userPortraitMode === 'corner'));
         this.castLayer.dataset.castCount = String(visibleActors.length);
+        this.castLayer.dataset.hasActors = String(visibleActors.length > 0);
         this.castLayer.dataset.hasActive = String(hasActive);
         const companionCount = visibleActors.filter(actor => !actor.isActive).length;
         this.castLayer.dataset.companionCount = String(companionCount);
         companionGrid.dataset.count = String(companionCount);
         const refreshCastEmptyState = () => {
             const hasVisibleCard = [...this.actorNodes.values()].some(nodes => !nodes.card.hidden);
+            this.castLayer.dataset.hasVisibleActors = String(hasVisibleCard);
             this.castLayer.classList.toggle('is-empty', !hasVisibleCard);
         };
         for (const actor of visibleActors) {

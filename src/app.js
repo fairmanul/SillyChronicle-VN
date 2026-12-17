@@ -123,6 +123,7 @@ function makeSettingsMarkup() {
                             <option value="nvl">NVL · translucent text over the scene</option>
                         </select>
                     </div>
+                    <p class="cvn-help cvn-layout-description" data-layout-help="chat">Chat · transcript-style: a large portrait of the active speaker beside a scrollable dialogue transcript, with other characters in a compact strip.</p>
                     <div class="cvn-control">
                         <label for="cvn-skin">Theme</label>
                         <select id="cvn-skin" data-setting="skin">
@@ -397,6 +398,8 @@ function syncSettingsControls(wrapper, settings) {
     for (const element of wrapper.querySelectorAll('[data-setting]')) {
         settingElementValue(element, settings[element.dataset.setting]);
     }
+    const chatHelp = wrapper.querySelector('[data-layout-help="chat"]');
+    if (chatHelp) chatHelp.hidden = settings.layout !== 'chat';
 }
 
 function presetStatus(wrapper, message) {
@@ -481,6 +484,10 @@ function appendSettingsPanel(context, controller) {
             else value = element.value;
             if ((element.type === 'number' || element.type === 'range') && !Number.isFinite(value)) value = settings[key];
             settings[key] = value;
+            if (key === 'layout') {
+                const chatHelp = wrapper.querySelector('[data-layout-help="chat"]');
+                if (chatHelp) chatHelp.hidden = value !== 'chat';
+            }
             // A direct edit is now a custom, unsaved appearance until saved under a name.
             if (PRESET_KEYS.includes(key)) settings.activePresetId = '';
             refreshAppearance(controller);
@@ -496,6 +503,8 @@ function appendSettingsPanel(context, controller) {
         element.addEventListener(element.type === 'range' ? 'input' : 'change', () => update(false));
         element.addEventListener('change', () => update(true));
     }
+    const initialChatHelp = wrapper.querySelector('[data-layout-help="chat"]');
+    if (initialChatHelp) initialChatHelp.hidden = settings.layout !== 'chat';
 
     const applyPresetById = id => {
         let presetData = BUILTIN_PRESETS[id];

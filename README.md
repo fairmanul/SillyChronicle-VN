@@ -1,6 +1,14 @@
-# Chronicle VN Reader 1.15.0
+# Chronicle VN Reader 1.16.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.16.0: Chat sprite visibility, transcript navigation and Cast Cards sizing
+
+- Whole-message previous/next and jump-to-latest controls now sit in the dialogue nameplate during immersive mode, not over the text. Side arrows remain reserved for navigating dialogue parts.
+- Ordinary Chat now defines explicit scene/dialogue grid areas and a fixed grid row. Its absolutely positioned cast layer fills the portrait rail, and the active speaker plus companion strip remain visible.
+- Immersive Chat keeps a dedicated portrait rail and scrollable transcript pane. The layout selector explains the transcript-style composition only while Chat is selected.
+- Fullscreen Cast Cards give the scene more room, let a lone active portrait use the full cast area, and keep companions in a separate grid. Sprite images use bounded viewports and `contain` to preserve the original aspect ratio.
+- Added regression tests for navigation placement, Chat visibility and explanation, and fullscreen Cast Cards sizing.
 
 ## 1.15.0: fullscreen isolation, persona reserve space and jump-to-end
 
@@ -15,13 +23,13 @@ A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. 
 - Card portrait frames are clipped by the media viewport and no longer extend beyond the actor card when the sprite is scaled.
 - Hotkey capture is now a compact **Press** button beside the manual key field.
 - Fullscreen now has an independent named-grid layout contract for Chat, Cast Cards, Stage and NVL. Chat and Cast Cards use explicit split panes; Stage and NVL retain their cinematic composition.
-- The compact **Transcript** presentation (stored internally as `chat`) has a larger active-speaker rail with the sprite fitted to the full available height.
+- **Chat** is a transcript-style presentation (stored internally as `chat`): a large active-speaker portrait beside a scrollable dialogue pane, with companions in a compact strip.
 - The visible cast is deduplicated by display name, with the active speaker taking priority over a same-name persona or character card.
 - Corner persona portraits are placed in their own floating layer. Choose one of four corners, overlay or reserve-space behaviour, independent width/height, and cover/contain/stretch fitting.
 
 ## 1.13.0: typewriter streaming, Blip voices and scene tags
 
-- Added character-by-character text reveal for Cast Cards, Transcript, Stage and NVL. The global base interval and punctuation pauses are configurable. Clicking the dialogue or pressing Next once completes the current part; a second Next advances normally.
+- Added character-by-character text reveal for Cast Cards, Chat, Stage and NVL. The global base interval and punctuation pauses are configurable. Clicking the dialogue or pressing Next once completes the current part; a second Next advances normally.
 - Added per-part speed markers: `[[SPEED: 2x]]`, `[[SPEED: 0.5x]]`, `[[FAST]]` and `[[SLOW]]`. Place a marker at the beginning of the part it should affect. Markers are removed before rendering.
 - Added a built-in synthesized Blip sound that follows the reveal. Its master volume, pitch and duration are configurable. Speaker profiles can set an individual pitch, volume and text interval (`Yar = 620Hz | 85% | 22ms`).
 - When Extension-Blip settings are available, Chronicle can read its saved `voiceMap` values for character text timing, volume, punctuation pauses and generated frequency range. Chronicle does not call Blip's private audio engine and does not play Blip's file-based audio assets; the reader uses its own Web Audio synthesizer. Chronicle-specific speaker profiles take priority.

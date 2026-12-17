@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.16.0
+- Moved immersive previous/next-message and jump-to-latest controls into the dialogue nameplate so they no longer cover the transcript. Previous/next-part controls remain at the scene edges.
+- Fixed ordinary Chat cast rendering with explicit named scene/dialogue areas, a defined grid row, and a full-size cast layer. The active portrait and compact companion strip now have deterministic layout slots.
+- Added a concise transcript-style Chat description in settings; it is visible only while Chat is selected.
+- Refined immersive Cast Cards: the active portrait uses the full cast area when there are no companions, companions retain their own responsive grid, and sprite images remain contained within bounded viewports.
+- Added regression tests for navigation placement, Chat cast layout and help text, and fullscreen Cast Cards sizing.
+
 ## 1.15.0
 - Restored the public presentation selector label to **Chat** while preserving the stable internal `chat` layout key.
 - Rebuilt immersive fullscreen around a two-row viewport shell and explicit per-layout geometry; Chat and Cast Cards remain split layouts, Stage remains theatrical, and NVL remains an overlaid transcript.
