@@ -129,3 +129,29 @@ test('loads new persona, sprite sizing, expression classifier and part audio set
     assert.equal(changed.partSfxEnabled, true);
     assert.equal(changed.useExpressionsClassifier, true);
 });
+
+
+test('loads typewriter, Blip and scene-tag defaults and clamps persisted values', () => {
+    const defaults = loadSettings({ extensionSettings: {} });
+    assert.equal(defaults.streamingEnabled, true);
+    assert.equal(defaults.streamingCharacterDelay, 22);
+    assert.equal(defaults.streamingBlipEnabled, true);
+    assert.equal(defaults.streamingBlipFrequency, 640);
+    assert.equal(defaults.hideDialogueQuotes, true);
+    assert.equal(defaults.hideMarkdownMarkers, true);
+
+    const changed = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        streamingCharacterDelay: 999,
+        streamingBlipFrequency: 10,
+        streamingBlipVolume: -5,
+        streamingBlipDuration: 300,
+        speakerBlipOverrides: 'Yar = 620Hz | 85% | 22ms',
+        sceneBackgroundMap: 'tavern = /backgrounds/tavern.jpg',
+    } } });
+    assert.equal(changed.streamingCharacterDelay, 150);
+    assert.equal(changed.streamingBlipFrequency, 120);
+    assert.equal(changed.streamingBlipVolume, 0);
+    assert.equal(changed.streamingBlipDuration, 80);
+    assert.match(changed.speakerBlipOverrides, /Yar/);
+    assert.match(changed.sceneBackgroundMap, /tavern/);
+});

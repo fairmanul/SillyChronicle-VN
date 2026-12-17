@@ -1,6 +1,56 @@
-# Chronicle VN Reader 1.12.0
+# Chronicle VN Reader 1.13.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.13.0: typewriter streaming, Blip voices and scene tags
+
+- Added character-by-character text reveal for Conversation, Chat, Stage and NVL. The global base interval and punctuation pauses are configurable. Clicking the dialogue or pressing Next once completes the current part; a second Next advances normally.
+- Added per-part speed markers: `[[SPEED: 2x]]`, `[[SPEED: 0.5x]]`, `[[FAST]]` and `[[SLOW]]`. Place a marker at the beginning of the part it should affect. Markers are removed before rendering.
+- Added a built-in synthesized Blip sound that follows the reveal. Its master volume, pitch and duration are configurable. Speaker profiles can set an individual pitch, volume and text interval (`Yar = 620Hz | 85% | 22ms`).
+- When Extension-Blip settings are available, Chronicle can read its saved `voiceMap` values for character text timing, volume, punctuation pauses and generated frequency range. Chronicle does not call Blip's private audio engine and does not play Blip's file-based audio assets; the reader uses its own Web Audio synthesizer. Chronicle-specific speaker profiles take priority.
+- Added scene background tags: `[[BG: tavern]]`, `[[BG: /backgrounds/forest.jpg]]`, `[[BG: current]]` and `[[BG: none]]`. Named aliases are configured as `tavern = /backgrounds/tavern.jpg`, one per line. The chosen background remains active until another tag changes it; `current` resets to the configured default backdrop.
+- Dialogue quotation marks and Markdown emphasis markers are hidden by default after formatting, with settings to show them again. Existing asterisk-thought parsing remains independent.
+
+### Streaming and Blip example
+
+```text
+Yar:
+[[SPEED: 0.7x]] “The northern gate is open.”
+
+Blud:
+[[SPEED: 1.5x]] “Then we have little time.”
+```
+
+Configure speaker voices with one line per character:
+
+```text
+Yar = 620Hz | 85% | 22ms
+Blud = 260Hz | 100% | 30ms
+```
+
+The values are pitch in Hz, speaker volume as a percentage of Chronicle's Blip master volume, and character interval in milliseconds. A speaker line overrides Extension-Blip's matching saved profile.
+
+### Scene background example
+
+Configure aliases in Chronicle settings:
+
+```text
+goplo-evening = /backgrounds/Goplo Evening.jpg
+tavern = /backgrounds/Tavern.jpg
+```
+
+Then add a tag to the relevant dialogue part:
+
+```text
+Narrator:
+[[BG: goplo-evening]] Mist gathers above the lake.
+
+Yar:
+[[BG: tavern]] We should speak inside.
+
+Narrator:
+[[BG: current]] The wind rises again.
+```
 
 ## 1.12.0: presentation repair, persona portraits and optional audio
 
@@ -22,7 +72,7 @@ Yar (neutral):
 We are expected.
 ```
 
-Chronicle's part SFX are deliberately self-contained. They do not call undocumented `Extension-Audio` or `Extension-Blip` APIs. Dynamic Audio/Extension-Audio can continue to manage background music and ambient layers; avoid assigning the same one-shot cue in both extensions if you do not want duplicate playback. Blip animates native SillyTavern message rendering, while Chronicle renders its own temporary reader pages, so Blip's text animation is not used inside the reader. Blip's own message sounds may still overlap with Chronicle part SFX depending on its trigger configuration.
+Chronicle's part SFX and typewriter Blip are self-contained. They do not invoke undocumented `Extension-Audio` or `Extension-Blip` playback APIs. Dynamic Audio/Extension-Audio can continue to manage background music and ambient layers; avoid assigning the same one-shot cue in both extensions if you do not want duplicate playback. Extension-Blip still handles native SillyTavern chat messages, while Chronicle renders temporary reader pages. When its saved `voiceMap` is visible in SillyTavern's extension settings, Chronicle reuses compatible profile values, but it synthesizes its own short Blip sound and does not load Blip's audio files. Blip's native message sounds may still overlap with Chronicle part SFX depending on its trigger configuration.
 
 ## Core layout and navigation update (1.11.0)
 

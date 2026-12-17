@@ -136,6 +136,8 @@ function makeSettingsMarkup() {
                         { value: 'none', label: 'No image backdrop' },
                     ])}
                     ${makeText('cvn-custom-backdrop', 'Custom backdrop URL or relative path', 'customBackdropImage', '/backgrounds/goplo.jpg')}
+                    ${makeTextarea('cvn-scene-background-map', 'Scene background names', 'sceneBackgroundMap', 'goplo-evening = /backgrounds/Goplo Evening.jpg\ntavern = /backgrounds/Tavern.jpg', 3)}
+                    <p class="cvn-help">In a message, use <code>[[BG: goplo-evening]]</code> to switch to a named image. You can also pass a direct path or URL: <code>[[BG: /backgrounds/Tavern.jpg]]</code>. The selected scene background remains active until another BG marker. Use <code>[[BG: current]]</code> to reset to the configured default backdrop or <code>[[BG: none]]</code> to clear it.</p>
                     ${makeRange('cvn-nvl-opacity', 'NVL dialogue panel opacity', 'nvlPanelOpacity', 0, 100, 1, '%')}
                     ${makeRange('cvn-nvl-width', 'NVL dialogue panel width', 'nvlPanelWidth', 55, 100, 1, '%')}
                     ${makeCheckbox('cvn-use-st-formatting', 'Render with SillyTavern formatting (Regex, Markdown and sanitized HTML)', 'useSTFormatting')}
@@ -147,6 +149,7 @@ function makeSettingsMarkup() {
                         { value: 'speaker', label: 'Keep everything under the character' },
                     ])}
                     ${makeCheckbox('cvn-hide-dialogue-quotes', 'Hide quotation marks in displayed dialogue', 'hideDialogueQuotes')}
+                    ${makeCheckbox('cvn-hide-markdown-markers', 'Hide Markdown asterisks/underscores after formatting', 'hideMarkdownMarkers')}
                     ${makeCheckbox('cvn-include-asterisk-text', 'Include text wrapped in single asterisks as character thoughts', 'includeAsteriskText')}
                     ${makeSelect('cvn-asterisk-text-mode', 'Asterisked text presentation', 'asteriskTextMode', [
                         { value: 'separate', label: 'Separate thought page, keep character and sprite' },
@@ -156,6 +159,21 @@ function makeSettingsMarkup() {
                     ])}
                     <p class="cvn-help">Only paired single asterisks such as *What if I...?* are treated as internal thoughts. Ordinary italic formatting is not reclassified. Thoughts can remain inline with the character, appear on a separate page with the same character and sprite, become Narrator, or be hidden. Double asterisks remain bold formatting.</p>
                     <p class="cvn-help">Quote-aware mode: only text inside paired quotation marks is character dialogue. Unquoted descriptions become Narrator parts, even when they appear before or after a quote in the same paragraph. For example: She smiles. “Stay close.” Then she turns away. These become three separate parts. The Speaker option keeps all text under the character; Hide omits unquoted descriptions.</p>
+                    <details class="cvn-settings-subsection" open>
+                        <summary>Text streaming and Blip</summary>
+                        ${makeCheckbox('cvn-streaming-enabled', 'Reveal dialogue character by character', 'streamingEnabled')}
+                        ${makeRange('cvn-streaming-delay', 'Base character interval', 'streamingCharacterDelay', 0, 150, 1, 'ms')}
+                        ${makeRange('cvn-streaming-comma-pause', 'Pause after commas', 'streamingCommaPause', 0, 800, 5, 'ms')}
+                        ${makeRange('cvn-streaming-sentence-pause', 'Pause after sentence endings', 'streamingSentencePause', 0, 1500, 10, 'ms')}
+                        ${makeCheckbox('cvn-streaming-blip-enabled', 'Play Blip sound while text appears', 'streamingBlipEnabled')}
+                        ${makeRange('cvn-streaming-blip-frequency', 'Default Blip pitch', 'streamingBlipFrequency', 120, 2200, 10, 'Hz')}
+                        ${makeRange('cvn-streaming-blip-volume', 'Blip master volume', 'streamingBlipVolume', 0, 100, 1, '%')}
+                        ${makeRange('cvn-streaming-blip-duration', 'Blip duration', 'streamingBlipDuration', 5, 80, 1, 'ms')}
+                        ${makeCheckbox('cvn-use-blip-profiles', 'Reuse saved voice profiles from Extension-Blip when available', 'useBlipExtensionProfiles')}
+                        ${makeTextarea('cvn-speaker-blip-overrides', 'Per-speaker Blip profiles', 'speakerBlipOverrides', 'Yar = 620Hz | 85% | 22ms\nBlud = 260Hz | 100% | 30ms', 4)}
+                        <p class="cvn-help">Profile format: <code>Character = pitch Hz | character volume % | text interval ms</code>. A Chronicle speaker profile overrides Extension-Blip’s saved voiceMap. Generated Blip pitch, character volume and timing are reused when available; file-based Blip assets are not played in Chronicle. The synthesized sound starts after the first user interaction. Clicking Next during streaming first reveals the rest of the current part; click again to advance.</p>
+                        <p class="cvn-help">Put a speed marker at the start of a part: <code>[[SPEED: 2x]]</code> is twice as fast, <code>[[SPEED: 0.5x]]</code> is half speed. Shorthands: <code>[[FAST]]</code> and <code>[[SLOW]]</code>. Markers are removed from displayed text.</p>
+                    </details>
                     ${makeCheckbox('cvn-keyboard-navigation', 'Enable keyboard navigation', 'keyboardNavigation')}
                     <div class="cvn-navigation-key-grid">
                         ${makeHotkey('cvn-key-prev-part', 'Previous part key', 'previousPartKey', 'ArrowLeft · blank disables')}
@@ -681,6 +699,10 @@ export function initializeChronicleVN(getContextProvider) {
         },
         async navigate(action) {
             if (!this.timeline.length) return;
+            // The first forward action during typewriter animation reveals the
+            // rest of this page. A second action advances to the next page.
+            if ((action === 'next' || action === 'next-message') && this.renderer.finishStreaming()) return;
+            if (action === 'previous' || action === 'previous-message') this.renderer.cancelStreaming();
             const pages = this.renderer.scene?.parts ?? [];
             switch (action) {
                 case 'previous':

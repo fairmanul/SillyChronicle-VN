@@ -15,8 +15,11 @@ This document describes the extension's runtime boundaries and the invariants th
 | `src/sprites.js` | Sprite-folder lookup and expression variant selection | Uses the SillyTavern sprite endpoint; caches folder responses. |
 | `src/sprite-settings.js` | Per-speaker scale parsing and resolution | Parses only display-name-to-scale rules; clamps values before applying them. |
 | `src/audio.js` | Part-SFX marker extraction and URL validation | Accepts HTTP(S) and local paths only; never evaluates content or calls other extensions. |
+| `src/presentation-directives.js` | Per-part speed, scene-background and SFX directive extraction | Removes presentation tags before formatting; validates named and direct background references. |
+| `src/streaming.js` | DOM-preserving typewriter reveal and punctuation delays | Does not rebuild markup; exposes finish/cancel controls and leaves over-limit content untouched. |
+| `src/blip.js` | Web Audio Blip synthesis and speaker voice-profile resolution | Uses a local synth; reads compatible Extension-Blip voiceMap values best-effort, never calls its private audio engine. |
 | `src/nvl.js` | Progressive same-message NVL transcript | Builds a derived visible prefix; does not mutate source arrays. |
-| `src/renderer.js` | Reader DOM, layout composition, image loading, optional expression classification and part SFX | Renders a read-only projection of `context.chat`; classifies only the selected page and stops part audio on unmount. |
+| `src/renderer.js` | Reader DOM, layout composition, image loading, optional expression classification, streaming and scene audio | Renders a read-only projection of `context.chat`; streams only the current page, restores audio listeners and stops part audio on unmount. |
 | `src/anchor.js` | Chat viewport measurement and overlay positioning | Does not modify `#chat` display/flex/position/overflow styles. |
 | `src/scene-background.js` | Current/custom backdrop snapshots | Copies presentation styles; does not modify SillyTavern's background. |
 | `src/quick-replies.js` | Quick Reply bar docking/restoration | Moves the live node; never clones it, and restores it on close. |
@@ -30,7 +33,7 @@ This document describes the extension's runtime boundaries and the invariants th
 4. `dialogue-formatting.js` segments quote-aware dialogue, narration and asterisk thoughts. Formatted parts are temporary DOM fragments.
 5. `sprites.js` resolves a requested expression/variant, then the configured fallback path.
 6. `renderer.js` displays the current message/part and cast. NVL obtains the visible prefix for the current message from `nvl.js`.
-7. Navigation changes only the reader cursor. The underlying chat array and its message objects are read-only inputs.
+7. `presentation-directives.js` removes per-part speed/background/SFX tags before formatting; `streaming.js` reveals only the currently selected page after the formatted DOM is built. The underlying chat array and its message objects remain read-only inputs.
 
 ## Core invariants
 
@@ -77,11 +80,16 @@ Every actor image lives in a bounded `.cvn-actor-media` viewport. `spriteFit` co
 - The settings UI offers key capture and retains manual `KeyboardEvent.code` entry; the recorder must ignore modifier-only keydown events and allow Escape cancellation.
 - Register the listener in capture phase so configured navigation can precede SillyTavern swipe handlers; always remove it during deactivation.
 
-### Expressions and part audio
+### Expressions, streaming and part audio
 
 - Explicit expression markers take precedence over the optional SillyTavern Expressions classifier.
 - The classifier is best-effort and opt-in because `getExpressionLabel` is an internal module export, not a guaranteed public third-party API. Classify only the selected page to avoid issuing a classification request for every paragraph during page construction.
+- `[[SPEED: 2x]]`, `[[SPEED: 0.5x]]`, `[[FAST]]` and `[[SLOW]]` apply to the part containing the marker. Strip these markers before SillyTavern formatting. Clamp speed multipliers to 0.25–4.
+- `[[BG: alias/path]]` changes the scene background and persists until a later background marker; `[[BG: current]]` restores the configured default and `[[BG: none]]` clears the image. Validate every URL before inserting it into CSS.
+- Streaming is performed only after the final formatted fragment is in the reader DOM. Keep node structure intact, exclude code/pre and interactive media, and expose finish/cancel so navigation cannot leave a timer writing into a replaced page. If the fragment exceeds the configured safety cap, render it fully rather than partially.
+- Chronicle Blip is a local Web Audio synthesizer. Extension-Blip's `voiceMap` values may be read for compatible per-character timing, volume, pauses and generated pitch settings; never call Blip's private audio engine or imply that its file-based assets are reused. Chronicle speaker overrides take priority.
 - Chronicle part SFX are isolated from Dynamic Audio and Blip APIs. Accept only validated audio URLs, strip the control marker from visible text, play one cue when entering the section, and stop playback on unmount.
+- Unlock Web Audio after a real pointer or keyboard gesture and remove both listeners when the reader closes.
 
 ### Quick Replies and listeners
 
@@ -120,5 +128,6 @@ For a release, also:
 6. Test a normal single-character chat, ordinary group chat messages, a composite multi-speaker message, a persona section, Narrator text, and NVL progression across all parts of one message.
 7. Test Quick Replies docking/restoration, sending plain text and slash commands, and opening/closing the reader repeatedly.
 8. Test per-speaker scaling, the user persona corner crop, key capture/manual bindings, optional Expressions classification (including a missing Expressions module), one part-SFX cue per section, and sound cleanup when closing the reader.
+9. Test streaming finish/cancel, per-part speed markers, quote/Markdown visibility, generated and file-based Blip profiles, browser audio unlock, background aliases, background persistence and both background reset tags.
 
 Automated tests are necessary but do not replace a live SillyTavern browser test. Do not claim live integration success unless it has actually been performed.

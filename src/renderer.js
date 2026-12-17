@@ -6,7 +6,9 @@ import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot, createCust
 import { QuickReplyBarDock } from './quick-replies.js';
 import { getNvlTranscriptParts } from './nvl.js';
 import { resolveSpeakerScale } from './sprite-settings.js';
-import { extractPartSfx } from './audio.js';
+import { extractPresentationDirectives } from './presentation-directives.js';
+import { startTextReveal } from './streaming.js';
+import { BlipSynth, resolveSpeakerBlipProfile } from './blip.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
@@ -73,6 +75,24 @@ export function formatPresentationPart(context, part, message) {
 
 function escapeText(text) {
     return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Remove visible Markdown delimiter syntax while retaining the enclosed text. */
+function stripMarkdownMarkers(fragment) {
+    if (!fragment || fragment.querySelector?.('pre,code')) return fragment;
+    const walker = fragment.ownerDocument.createTreeWalker(fragment, fragment.ownerDocument.defaultView?.NodeFilter?.SHOW_TEXT ?? 4);
+    const patterns = [
+        /\*\*(?=\S)(.+?)(?<=\S)\*\*/gs,
+        /__(?=\S)(.+?)(?<=\S)__/gs,
+        /(?<!\*)\*(?=\S)(.+?)(?<=\S)\*(?!\*)/gs,
+        /(?<!_)_(?=\S)(.+?)(?<=\S)_(?!_)/gs,
+    ];
+    while (walker.nextNode()) {
+        let value = walker.currentNode.data;
+        for (const pattern of patterns) value = value.replace(pattern, '$1');
+        walker.currentNode.data = value;
+    }
+    return fragment;
 }
 
 /**
@@ -443,6 +463,10 @@ export class VNRenderer {
         this.expressionCache = new Map();
         this.partSfxAudio = null;
         this.lastPartSfxToken = '';
+        this.activeStream = null;
+        this.blipSynth = new BlipSynth();
+        this.audioUnlockListener = () => this.blipSynth.unlock();
+        this.activeSceneBackground = null;
     }
 
     mount() {
@@ -452,6 +476,11 @@ export class VNRenderer {
         this.root.id = 'chronicle-vn-overlay';
         this.root.setAttribute('role', 'region');
         this.root.setAttribute('aria-label', 'Chronicle visual novel reader');
+        // Capture both mouse/touch and keyboard gestures. The click that opens
+        // Chronicle can happen before this reader is mounted, so unlocking on
+        // the next user gesture is more reliable than listening on the root only.
+        document.addEventListener('pointerdown', this.audioUnlockListener, { capture: true, passive: true });
+        document.addEventListener('keydown', this.audioUnlockListener, true);
         // Prepare the interface off-screen/hidden. The application reveals it
         // only after rendering and validating a non-zero chat anchor.
         this.root.hidden = true;
@@ -520,6 +549,10 @@ export class VNRenderer {
         // scoped regex styles and existing user selectors continue to apply.
         this.dialogueText = createElement('div', 'cvn-dialogue-text mes_text');
         this.dialogueText.setAttribute('aria-live', 'polite');
+        this.dialogueText.addEventListener('click', event => {
+            if (event.target?.closest?.('a,button,input,textarea,select,audio,video')) return;
+            this.finishStreaming();
+        });
         this.dialogueBlock.append(this.dialogueTopline, this.dialogueText);
         this.dialogue.append(this.dialogueBlock);
         // Overlay navigation belongs to the whole reader viewport, not the
@@ -625,17 +658,28 @@ export class VNRenderer {
 
     syncSillyTavernBackground(settings = this.lastAppearanceSettings) {
         if (!this.sceneBackdrop?.isConnected) return;
-        const source = settings?.backdropSource || 'current';
+        const override = this.activeSceneBackground;
+        const source = override ?? (settings?.backdropSource || 'current');
         let snapshot = null;
-        if (source === 'custom') {
+        if (override === 'none' || (override === null && settings?.backdropSource === 'none')) {
+            snapshot = null;
+        } else if (override && override !== 'current') {
+            snapshot = createCustomBackdropSnapshot(override);
+        } else if (settings?.backdropSource === 'custom') {
             snapshot = createCustomBackdropSnapshot(settings?.customBackdropImage);
-        } else if (source !== 'none') {
+        } else if (settings?.backdropSource !== 'none') {
             const background = document.querySelector('#bg1') || this.backgroundHost;
             if (background) snapshot = createSceneBackgroundSnapshot(window.getComputedStyle(background));
         }
         const copied = applySceneBackgroundSnapshot(this.sceneBackdrop, snapshot);
         this.root?.classList.toggle('has-st-background', copied);
-        if (this.root) this.root.dataset.backdropSource = source;
+        if (this.root) this.root.dataset.backdropSource = source || 'current';
+    }
+
+    applyPartBackground(part, settings) {
+        if (part?.sceneBackground === undefined || part?.sceneBackground === null || part?.sceneBackground === '') return;
+        this.activeSceneBackground = part.sceneBackground;
+        this.syncSillyTavernBackground(settings);
     }
 
     updateAnchor() {
@@ -889,25 +933,27 @@ export class VNRenderer {
         const narrator = speakers.find(speaker => speaker.kind === 'narrator')
             || { id: 'narrator', name: settings.narratorName || 'Narrator', kind: 'narrator', spriteFolders: [] };
         const pages = [];
+        let currentSceneBackground = null;
         let previousVisualSpeaker = originalSpeaker && originalSpeaker.kind !== 'narrator'
             ? { speaker: originalSpeaker, expressionName: settings.defaultExpression || 'neutral', variantIndex: null }
             : null;
 
         for (const originalSection of sections) {
-            let section = originalSection;
-            const extractedSfx = extractPartSfx(section.text);
-            if (extractedSfx.text !== section.text) section = { ...section, text: extractedSfx.text };
+            const directives = extractPresentationDirectives(originalSection.text, settings);
+            let section = { ...originalSection, text: directives.text };
+            if (directives.background) currentSceneBackground = directives.background;
             const requiresExpressionClassification = !section.expressionName
                 && settings.useExpressionsClassifier
                 && (section.speaker?.kind === 'character' || (section.speaker?.kind === 'user' && settings.showUserSprites));
             const fragments = this.formatSpeakerPage(context, section, item.message, settings);
-            let pendingSfx = extractedSfx.audioUrl;
+            let pendingSfx = directives.sfxUrl;
             for (const sourceFragment of fragments) {
                 const pageText = sourceFragment.textContent || '';
                 if (!pageText.trim() && !sourceFragment.querySelector?.('img,video,audio,iframe')) continue;
 
                 const pieces = splitCharacterFragment(sourceFragment, section.speaker, settings);
                 for (const piece of pieces) {
+                    if (settings.hideMarkdownMarkers) piece.fragment = stripMarkdownMarkers(piece.fragment);
                     const isNarration = piece.kind === 'narration' || piece.kind === 'narrator';
                     let speaker = isNarration
                         ? narrator
@@ -961,6 +1007,8 @@ export class VNRenderer {
                         text: piece.text,
                         pageIndex: pages.length,
                         sfxUrl: pendingSfx,
+                        sceneBackground: currentSceneBackground,
+                        streamSpeedMultiplier: directives.speedMultiplier,
                         requiresExpressionClassification,
                         expressionText: section.text,
                         expressionSpeaker: section.speaker,
@@ -1024,6 +1072,40 @@ export class VNRenderer {
         }
     }
 
+    cancelStreaming() {
+        this.activeStream?.cancel?.();
+        this.activeStream = null;
+    }
+
+    finishStreaming() {
+        if (!this.activeStream?.active) {
+            this.activeStream = null;
+            return false;
+        }
+        this.activeStream.finish();
+        this.activeStream = null;
+        return true;
+    }
+
+    startStreaming(target, context, part, settings) {
+        if (!settings.streamingEnabled || !target) return;
+        const profile = resolveSpeakerBlipProfile(context, part.speaker, settings);
+        const baseDelayMs = profile.delayMs ?? settings.streamingCharacterDelay;
+        const commaPauseMs = profile.commaPauseMs ?? settings.streamingCommaPause;
+        const sentencePauseMs = profile.sentencePauseMs ?? settings.streamingSentencePause;
+        const useBlip = Boolean(settings.streamingBlipEnabled);
+        this.activeStream = startTextReveal(target, {
+            baseDelayMs,
+            commaPauseMs,
+            sentencePauseMs,
+            speedMultiplier: part.streamSpeedMultiplier || 1,
+            maxCharacters: 6000,
+            onCharacter: useBlip
+                ? () => this.blipSynth.play(profile, settings.streamingBlipVolume, settings.streamingBlipDuration)
+                : undefined,
+        });
+    }
+
     renderNvlTranscript(parts, currentIndex, settings) {
         const visibleParts = getNvlTranscriptParts(parts, currentIndex);
         const transcript = document.createDocumentFragment();
@@ -1048,6 +1130,7 @@ export class VNRenderer {
             }
 
             const body = createElement('div', 'cvn-nvl-entry-body');
+            if (part.pageIndex === currentIndex) body.dataset.cvnStreamTarget = 'true';
             body.append(part.fragment.cloneNode(true));
             if (part.isThought) body.classList.add('cvn-internal-thought');
             entry.append(body);
@@ -1075,6 +1158,7 @@ export class VNRenderer {
     }
 
     async render({ timeline, cursor, partCursor, settings }) {
+        this.cancelStreaming();
         this.mount();
         const sequence = ++this.renderSequence;
         const item = timeline[cursor];
@@ -1108,6 +1192,7 @@ export class VNRenderer {
         }
         this.scene = { parts, part, item, cursor: safePartCursor };
         this.playPartSfx(part, item, settings);
+        this.applyPartBackground(part, settings);
 
         this.partCounter.textContent = `PART ${safePartCursor + 1} / ${parts.length}`;
         this.messageCounter.textContent = `MESSAGE ${cursor + 1} / ${timeline.length}`;
@@ -1148,6 +1233,11 @@ export class VNRenderer {
         await this.renderCast(context, item.message, part, settings, sequence);
         if (sequence !== this.renderSequence) return;
 
+        const streamTarget = settings.layout === 'nvl'
+            ? this.dialogueText.querySelector('[data-cvn-stream-target="true"]')
+            : this.dialogueText;
+        this.startStreaming(streamTarget, context, part, settings);
+
         this.previousButton.disabled = cursor === 0 && safePartCursor === 0;
         this.previousMessageButton.disabled = cursor === 0;
         this.nextButton.disabled = cursor === timeline.length - 1 && safePartCursor === parts.length - 1;
@@ -1180,6 +1270,12 @@ export class VNRenderer {
 
     unmount() {
         this.renderSequence++;
+        this.cancelStreaming();
+        document.removeEventListener('pointerdown', this.audioUnlockListener, true);
+        document.removeEventListener('keydown', this.audioUnlockListener, true);
+        this.blipSynth?.dispose?.();
+        this.blipSynth = new BlipSynth();
+        this.activeSceneBackground = null;
         if (this.partSfxAudio) {
             this.partSfxAudio.pause();
             this.partSfxAudio.removeAttribute?.('src');

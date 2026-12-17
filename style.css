@@ -122,6 +122,21 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     user-select: none;
 }
 
+#chronicle-vn-settings .cvn-settings-subsection {
+    margin: 10px 0;
+    padding: 8px 10px;
+    border-inline-start: 2px solid var(--cvn-settings-accent);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: var(--cvn-settings-surface);
+}
+
+#chronicle-vn-settings .cvn-settings-subsection > summary {
+    color: var(--cvn-settings-accent);
+    cursor: pointer;
+    font-weight: 650;
+    user-select: none;
+}
+
 #chronicle-vn-settings .cvn-control {
     display: flex;
     flex-direction: column;

@@ -21,6 +21,17 @@ export const DEFAULT_SETTINGS = Object.freeze({
     useExpressionsClassifier: false, // optional SillyTavern Expressions classifier
     partSfxEnabled: false,
     partSfxVolume: 80,
+    streamingEnabled: true,
+    streamingCharacterDelay: 22,
+    streamingCommaPause: 70,
+    streamingSentencePause: 160,
+    streamingBlipEnabled: true,
+    streamingBlipFrequency: 640,
+    streamingBlipVolume: 10,
+    streamingBlipDuration: 16,
+    useBlipExtensionProfiles: true,
+    speakerBlipOverrides: '',
+    sceneBackgroundMap: '',
     showAvatarFallback: true, // Legacy compatibility; missingSpriteFallback is authoritative when present.
     missingSpriteFallback: 'avatar', // avatar | placeholder | none
     fallbackToAnySprite: true,
@@ -75,7 +86,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     showSpeakerName: true,
     // Teyvat-style narration detection: unquoted character paragraphs are narration.
     narrationMode: 'separate', // separate | hide | speaker
-    hideDialogueQuotes: false,
+    hideDialogueQuotes: true,
+    hideMarkdownMarkers: true,
     applySpeakerNameColors: false,
     applyDialogueTextColor: false,
 
@@ -174,6 +186,8 @@ export function loadSettings(context) {
     merged.skin = merged.skin === 'inherit' ? 'inherit' : 'mists';
     merged.userPortraitMode = ['full', 'corner'].includes(merged.userPortraitMode) ? merged.userPortraitMode : DEFAULT_SETTINGS.userPortraitMode;
     merged.spriteScaleOverrides = String(merged.spriteScaleOverrides ?? '').slice(0, 8000);
+    merged.speakerBlipOverrides = String(merged.speakerBlipOverrides ?? '').slice(0, 8000);
+    merged.sceneBackgroundMap = String(merged.sceneBackgroundMap ?? '').slice(0, 8000);
     merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
     merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();
@@ -217,6 +231,12 @@ export function loadSettings(context) {
         spriteScale: [35, 200, 100],
         spriteMaxHeight: [40, 100, 100],
         partSfxVolume: [0, 100, 80],
+        streamingCharacterDelay: [0, 150, 22],
+        streamingCommaPause: [0, 800, 70],
+        streamingSentencePause: [0, 1500, 160],
+        streamingBlipFrequency: [120, 2200, 640],
+        streamingBlipVolume: [0, 100, 10],
+        streamingBlipDuration: [5, 80, 16],
         activeSpeakerScale: [100, 140, 103],
         focusTransition: [0, 1500, 320],
         entryDuration: [0, 1200, 260],
@@ -266,8 +286,8 @@ export function loadSettings(context) {
 
     const booleanKeys = [
         'keyboardNavigation', 'useSTFormatting', 'showHeader', 'showCompanions', 'showCharacterSprites',
-        'showUserSprites', 'useExpressionsClassifier', 'partSfxEnabled', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance', 'includeAsteriskText', 'quickRepliesExpanded', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent',
-        'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode', 'hideDialogueQuotes',
+        'showUserSprites', 'useExpressionsClassifier', 'partSfxEnabled', 'streamingEnabled', 'streamingBlipEnabled', 'useBlipExtensionProfiles', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance', 'includeAsteriskText', 'quickRepliesExpanded', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent',
+        'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode', 'hideDialogueQuotes', 'hideMarkdownMarkers',
         'spriteShake', 'spriteJump', 'idleBreathing', 'spriteShadow', 'autoHideSprites', 'letterboxEnabled',
     ];
     for (const key of booleanKeys) merged[key] = Boolean(merged[key]);

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.0
+
+- Added progressive text streaming with configurable character interval and punctuation pauses, including finish-current-part behavior when the user advances.
+- Added `[[SPEED: 2x]]`, `[[SPEED: 0.5x]]`, `[[FAST]]` and `[[SLOW]]` per-part controls.
+- Added a self-contained Web Audio Blip synth, per-speaker pitch/volume/speed profiles, and best-effort reuse of compatible Extension-Blip `voiceMap` values.
+- Added `[[BG: alias]]`, direct background paths, `[[BG: current]]` and `[[BG: none]]`, with a configurable alias map.
+- Enabled hidden dialogue quote and Markdown marker presentation by default; both can be toggled in settings.
+- Added regression coverage for directive parsing, text reveal completion/cancellation, Blip profiles, scene aliases and streaming settings.
+
+
 ## 1.12.0 - portrait fallbacks, chat sizing, hotkey recording and part audio
 
 - Added one-click hotkey recording. Press **Press key**, tap a supported key, and the binding is saved immediately; manual `KeyboardEvent.code` entry remains available. Duplicate assignments are rejected during recording.
