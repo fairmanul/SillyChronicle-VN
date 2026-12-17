@@ -1,6 +1,12 @@
-# Chronicle VN Reader 1.9.1
+# Chronicle VN Reader 1.10.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.10.0: fullscreen sizing, sprite ratios and NVL transcript
+
+- Fullscreen dialogue is limited to the available scene height. Long text scrolls inside its dialogue pane; it no longer pushes the panel beyond the screen.
+- Sprite frames have a bounded viewport across layouts, so tall, wide and square images can share the same scene safely. In **Sprite aspect-ratio handling**, choose **Contain** to preserve the whole image, **Cover** to crop and fill the frame, or **Stretch** to ignore the source ratio. **Sprite vertical alignment** selects bottom, center or top anchoring. These options are saved in appearance presets.
+- NVL displays the current chat message as one continuous transcript. When you advance through its parts, the new section appears below the earlier sections. The full transcript remains scrollable; moving to the next chat message starts a new transcript.
 
 ## 1.9.1: NVL, Quick Replies, composer and thought presentation
 

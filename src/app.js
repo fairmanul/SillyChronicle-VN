@@ -191,6 +191,16 @@ function makeSettingsMarkup() {
                     ${makeCheckbox('cvn-focus-mode', 'Focus active speaker and dim companions', 'focusMode')}
                     ${makeRange('cvn-inactive-brightness', 'Inactive sprite brightness', 'inactiveBrightness', 0, 100, 1, '%')}
                     ${makeRange('cvn-sprite-scale', 'Global sprite scale', 'spriteScale', 35, 200, 1, '%')}
+                    ${makeSelect('cvn-sprite-fit', 'Sprite aspect-ratio handling', 'spriteFit', [
+                        { value: 'contain', label: 'Contain · preserve the whole image (recommended)' },
+                        { value: 'cover', label: 'Cover · fill the area and crop overflow' },
+                        { value: 'fill', label: 'Stretch · fill the area without preserving ratio' },
+                    ])}
+                    ${makeSelect('cvn-sprite-anchor', 'Sprite vertical alignment', 'spriteAnchor', [
+                        { value: 'bottom', label: 'Bottom · standing sprites' },
+                        { value: 'center', label: 'Center' },
+                        { value: 'top', label: 'Top' },
+                    ])}
                     ${makeRange('cvn-active-scale', 'Active speaker scale', 'activeSpeakerScale', 100, 140, 1, '%')}
                     ${makeRange('cvn-focus-transition', 'Focus / defocus transition', 'focusTransition', 0, 1500, 10, 'ms')}
                     ${makeCheckbox('cvn-sprite-entrance', 'Fade in active sprite when switching speaker', 'spriteEntrance')}

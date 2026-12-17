@@ -4,6 +4,7 @@ import { buildSpeakerDirectory, buildVisibleCast, isNavigableMessage } from './s
 import { splitSpeechText, dialoguePresentation, asteriskThoughtSpans, resolveAsteriskThoughtKind } from './dialogue-formatting.js';
 import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot, createCustomBackdropSnapshot } from './scene-background.js';
 import { QuickReplyBarDock } from './quick-replies.js';
+import { getNvlTranscriptParts } from './nvl.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
@@ -688,6 +689,10 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-ui-chat-font', inheritTheme ? 'var(--chatFont, Georgia, serif)' : settings.uiChatFontFamily);
         this.root.style.setProperty('--cvn-ui-heading-font', inheritTheme ? 'var(--headingFont, Georgia, serif)' : settings.uiHeadingFontFamily);
         this.root.style.setProperty('--cvn-sprite-scale', String(settings.spriteScale / 100));
+        this.root.style.setProperty('--cvn-sprite-fit', settings.spriteFit || 'contain');
+        this.root.style.setProperty('--cvn-sprite-anchor', settings.spriteAnchor || 'bottom');
+        this.root.dataset.spriteFit = settings.spriteFit || 'contain';
+        this.root.dataset.spriteAnchor = settings.spriteAnchor || 'bottom';
         this.root.style.setProperty('--cvn-active-scale', String(settings.activeSpeakerScale / 100));
         this.root.style.setProperty('--cvn-focus-transition', `${settings.focusTransition}ms`);
         this.root.style.setProperty('--cvn-entry-speed', `${settings.entryDuration}ms`);
@@ -889,6 +894,45 @@ export class VNRenderer {
         return pages;
     }
 
+    renderNvlTranscript(parts, currentIndex, settings) {
+        const visibleParts = getNvlTranscriptParts(parts, currentIndex);
+        const transcript = document.createDocumentFragment();
+        let previousSpeakerKey = null;
+
+        for (const part of visibleParts) {
+            const speaker = part.speaker;
+            const speakerKey = String(speaker?.id || speaker?.name || 'narrator');
+            const entry = createElement('section', 'cvn-nvl-entry');
+            entry.dataset.kind = part.isThought ? 'thought' : (part.isNarration ? 'narration' : 'dialogue');
+            entry.dataset.speaker = speaker?.name || settings.narratorName || 'Narrator';
+
+            const isNamedSpeaker = speaker?.kind !== 'narrator' && Boolean(speaker?.name);
+            const shouldLabelSpeaker = settings.showSpeakerName && isNamedSpeaker && speakerKey !== previousSpeakerKey;
+            if (shouldLabelSpeaker) {
+                const label = createElement('div', 'cvn-nvl-speaker', speaker.name);
+                label.dataset.speakerKind = speaker.kind || 'character';
+                const overrides = parseSpeakerColorOverrides(settings.speakerColorOverrides);
+                const colors = overrides.get(String(speaker.name).toLocaleLowerCase());
+                if (settings.applySpeakerNameColors) label.style.color = safeColor(colors?.name, settings.speakerNameColor);
+                entry.append(label);
+            }
+
+            const body = createElement('div', 'cvn-nvl-entry-body');
+            body.append(part.fragment.cloneNode(true));
+            if (part.isThought) body.classList.add('cvn-internal-thought');
+            entry.append(body);
+            transcript.append(entry);
+            previousSpeakerKey = speakerKey;
+        }
+
+        this.dialogueText.replaceChildren(transcript);
+        this.dialogueText.classList.toggle('mes_text', Boolean(settings.useSTFormatting));
+        this.dialogueText.dataset.nvlTranscript = 'true';
+        // Each revealed part is appended to the same current-message transcript.
+        // Keep the newly appended text in view without expanding the dialogue box.
+        this.dialogueText.scrollTop = this.dialogueText.scrollHeight;
+    }
+
     applySpeakerColors(part, settings) {
         const overrides = parseSpeakerColorOverrides(settings.speakerColorOverrides);
         const colors = overrides.get(String(part.speaker?.name ?? '').toLocaleLowerCase());
@@ -946,9 +990,17 @@ export class VNRenderer {
         this.root.dataset.speakerKind = part.speaker?.kind || 'narrator';
         this.applySpeakerColors(part, settings);
 
-        this.dialogueText.replaceChildren(part.fragment.cloneNode(true));
-        this.dialogueText.classList.toggle('mes_text', Boolean(settings.useSTFormatting));
-        this.dialogueText.scrollTop = 0;
+        if (settings.layout === 'nvl') {
+            this.renderNvlTranscript(parts, safePartCursor, settings);
+            // NVL repeats character attribution inline with each new speaker run.
+            // A second, fixed nameplate would duplicate the latest transcript entry.
+            this.speakerNameBlock.hidden = true;
+        } else {
+            this.dialogueText.replaceChildren(part.fragment.cloneNode(true));
+            this.dialogueText.classList.toggle('mes_text', Boolean(settings.useSTFormatting));
+            delete this.dialogueText.dataset.nvlTranscript;
+            this.dialogueText.scrollTop = 0;
+        }
         this.main.classList.toggle('is-narration', part.speaker?.kind === 'narrator');
 
         await this.renderCast(context, item.message, part, settings, sequence);

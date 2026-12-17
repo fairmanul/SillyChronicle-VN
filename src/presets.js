@@ -8,7 +8,7 @@ export const PRESET_KEYS = Object.freeze([
     'layout', 'skin', 'showHeader', 'showSpeakerName', 'nvlPanelOpacity', 'nvlPanelWidth', 'backdropSource', 'customBackdropImage',
     'applySpeakerNameColors', 'applyDialogueTextColor', 'speakerNameColor', 'dialogueTextColor',
     'dialogueFontScale', 'dialogueLineHeight', 'speakerColorOverrides',
-    'focusMode', 'inactiveBrightness', 'spriteScale', 'activeSpeakerScale', 'focusTransition',
+    'focusMode', 'inactiveBrightness', 'spriteScale', 'spriteFit', 'spriteAnchor', 'activeSpeakerScale', 'focusTransition',
     'spriteEntrance', 'entryDuration', 'spriteShake', 'shakeStrength', 'shakeSpeed',
     'spriteJump', 'jumpHeight', 'jumpSpeed', 'idleBreathing', 'spriteShadow', 'transitionSpeed',
     'worldBrightness', 'worldContrast', 'worldGrayscale', 'worldHue', 'worldInvert',

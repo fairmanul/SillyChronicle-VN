@@ -72,6 +72,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     focusMode: true,
     inactiveBrightness: 48,
     spriteScale: 100,
+    spriteFit: 'contain', // contain | cover | fill; preserve or adapt to mixed aspect ratios
+    spriteAnchor: 'bottom', // bottom | center | top
     activeSpeakerScale: 103,
     focusTransition: 320,
     spriteEntrance: true,
@@ -149,6 +151,8 @@ export function loadSettings(context) {
     merged.dialogueTextColor = /^#[0-9a-f]{6}$/i.test(String(merged.dialogueTextColor)) ? String(merged.dialogueTextColor) : DEFAULT_SETTINGS.dialogueTextColor;
     merged.letterboxOrientation = merged.letterboxOrientation === 'vertical' ? 'vertical' : 'horizontal';
     merged.uiDensity = merged.uiDensity === 'compact' ? 'compact' : 'comfortable';
+    merged.spriteFit = ['contain', 'cover', 'fill'].includes(merged.spriteFit) ? merged.spriteFit : DEFAULT_SETTINGS.spriteFit;
+    merged.spriteAnchor = ['bottom', 'center', 'top'].includes(merged.spriteAnchor) ? merged.spriteAnchor : DEFAULT_SETTINGS.spriteAnchor;
     merged.narrationMode = ['separate', 'hide', 'speaker'].includes(merged.narrationMode) ? merged.narrationMode : 'separate';
     merged.asteriskTextMode = ['inline', 'separate', 'narrator', 'hide'].includes(merged.asteriskTextMode) ? merged.asteriskTextMode : DEFAULT_SETTINGS.asteriskTextMode;
     merged.backdropSource = ['current', 'custom', 'none'].includes(merged.backdropSource) ? merged.backdropSource : 'current';

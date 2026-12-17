@@ -55,3 +55,14 @@ test('clamps NVL panel settings and rejects an unsafe custom backdrop URL', () =
     assert.equal(settings.asteriskTextMode, 'narrator');
     assert.equal(settings.quickRepliesExpanded, false);
 });
+
+
+test('sprite aspect controls default safely and reject unsupported values', async () => {
+    const { loadSettings } = await import('../src/config.js');
+    const defaults = loadSettings({});
+    assert.equal(defaults.spriteFit, 'contain');
+    assert.equal(defaults.spriteAnchor, 'bottom');
+    const corrected = loadSettings({ extensionSettings: { chronicle_vn_reader: { spriteFit: 'explode', spriteAnchor: 'diagonal' } } });
+    assert.equal(corrected.spriteFit, 'contain');
+    assert.equal(corrected.spriteAnchor, 'bottom');
+});

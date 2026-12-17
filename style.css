@@ -411,21 +411,24 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 #chronicle-vn-overlay .cvn-actor-media {
     position: relative;
+    isolation: isolate;
     width: 100%;
-    height: calc(100% - 23px);
+    height: 0;
     min-height: 0;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
+    flex: 1 1 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: stretch;
+    overflow: hidden;
 }
 #chronicle-vn-overlay .cvn-actor-image {
     display: block;
-    width: auto;
-    height: auto;
+    width: 100%;
+    height: 100%;
     max-width: 100%;
     max-height: 100%;
-    object-fit: contain;
-    object-position: center bottom;
+    object-fit: var(--cvn-sprite-fit, contain);
+    object-position: center var(--cvn-sprite-anchor, bottom);
     transform: scale(var(--cvn-sprite-scale));
     transform-origin: center bottom;
     filter: var(--cvn-character-filter);
@@ -480,16 +483,12 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-#chronicle-vn-overlay .cvn-actor.is-speaking { z-index: 3; opacity: 1; transform: translateY(-2px) scale(var(--cvn-active-scale, 1.03)); }
+#chronicle-vn-overlay .cvn-actor.is-speaking { z-index: 3; opacity: 1; transform: scale(var(--cvn-active-scale, 1.03)); }
 #chronicle-vn-overlay .cvn-actor.is-speaking .cvn-actor-label { color: var(--cvn-accent); border-color: var(--cvn-accent); }
 #chronicle-vn-overlay[data-focus="on"] .cvn-actor.is-companion { opacity: var(--cvn-inactive-brightness); }
 #chronicle-vn-overlay .cvn-actor.is-placeholder-only .cvn-actor-tint { display: none; }
 #chronicle-vn-overlay .cvn-actor.is-card-portrait .cvn-actor-image {
-    max-width: min(100%, 190px);
-    max-height: 58%;
-    aspect-ratio: 1;
-    object-fit: cover;
-    object-position: center 20%;
+    max-width: min(100%, 250px);
     border: 2px solid var(--cvn-border);
     border-radius: 3px;
 }
@@ -524,25 +523,28 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay .cvn-dialogue {
     position: relative;
     z-index: 5;
+    display: flex !important;
+    flex-direction: column !important;
     min-width: 0;
     min-height: 0;
     margin: 0 !important;
-    overflow: auto;
+    overflow: hidden;
     border: 1px solid var(--cvn-border);
     background: var(--cvn-panel);
     box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
 }
 #chronicle-vn-overlay .cvn-dialogue-block {
-    display: grid !important;
+    display: flex !important;
+    flex: 1 1 auto;
+    flex-direction: column !important;
     margin: 0 !important;
     padding: 0 !important;
-    grid-template-rows: auto minmax(0, 1fr) !important;
     align-items: stretch !important;
     min-width: 0;
     min-height: 0;
+    width: 100%;
     height: 100%;
 }
-#chronicle-vn-overlay .cvn-dialogue { display: flex !important; flex-direction: column !important; }
 
 #chronicle-vn-overlay .cvn-dialogue-topline {
     min-width: 0;
@@ -600,24 +602,30 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 #chronicle-vn-overlay .cvn-dialogue-block .cvn-dialogue-topline {
     display: flex !important;
+    flex: 0 0 auto;
     flex-flow: row nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     position: relative !important;
-    grid-row: 1 !important;
     min-width: 0 !important;
     z-index: 8;
 }
 #chronicle-vn-overlay .cvn-dialogue-block .cvn-dialogue-text {
-    grid-row: 2 !important;
+    flex: 1 1 auto;
     min-height: 0 !important;
-    width: auto !important;
+    height: 0;
+    max-height: none;
+    width: 100% !important;
 }
 #chronicle-vn-overlay .cvn-part-label { flex: 0 0 auto; color: var(--cvn-muted); font-size: .62rem; font-weight: 700; letter-spacing: .12em; }
 #chronicle-vn-overlay .cvn-dialogue-text {
+    flex: 1 1 auto;
     min-width: 0;
-    max-height: 100%;
-    overflow: auto;
+    min-height: 0;
+    height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: 16px 20px 20px;
     /* When ST formatting is on, let the real .mes_text stylesheet and user
        Regex CSS own typography. The fallback look applies only without it. */
@@ -644,6 +652,31 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay .cvn-dialogue-text i { color: var(--cvn-ui-italic, inherit); }
 #chronicle-vn-overlay .cvn-dialogue-text blockquote { color: var(--cvn-ui-quote, inherit); }
 #chronicle-vn-overlay .cvn-dialogue-text blockquote { margin: .7em 0; padding: .3em .9em; border-left: 3px solid var(--cvn-accent); background: color-mix(in srgb, var(--cvn-accent) 8%, transparent); }
+#chronicle-vn-overlay .cvn-nvl-entry {
+    display: block;
+    min-width: 0;
+    margin: 0 0 clamp(1rem, 2.5vh, 1.8rem);
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+#chronicle-vn-overlay .cvn-nvl-entry:last-child { margin-bottom: 0; }
+#chronicle-vn-overlay .cvn-nvl-speaker {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 .35em;
+    padding: 0 0 .12em;
+    border-bottom: 1px solid color-mix(in srgb, var(--cvn-accent) 50%, transparent);
+    color: var(--cvn-accent);
+    font: 700 .82em/1.25 var(--cvn-ui-heading-font, var(--headingFont, Georgia, serif));
+    letter-spacing: .06em;
+}
+#chronicle-vn-overlay .cvn-nvl-entry[data-kind="thought"] .cvn-nvl-entry-body {
+    color: var(--cvn-ui-italic, inherit);
+    font-style: italic;
+}
+#chronicle-vn-overlay .cvn-nvl-entry-body > :first-child { margin-top: 0; }
+#chronicle-vn-overlay .cvn-nvl-entry-body > :last-child { margin-bottom: 0; }
 #chronicle-vn-overlay .cvn-dialogue-text img { max-width: 100%; }
 #chronicle-vn-overlay .cvn-dialogue-text table { max-width: 100%; }
 #chronicle-vn-overlay .cvn-dialogue-text pre { max-width: 100%; overflow: auto; }
@@ -741,11 +774,12 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     position: relative;
     isolation: isolate;
     width: 100%;
-    height: calc(100% - 26px);
+    height: 0;
     min-height: 0;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     display: grid;
-    place-items: end center;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: stretch;
     overflow: hidden;
 }
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-image {
@@ -758,8 +792,8 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     min-height: 0;
     max-width: 100%;
     max-height: 100%;
-    object-fit: contain;
-    object-position: center bottom;
+    object-fit: var(--cvn-sprite-fit, contain);
+    object-position: center var(--cvn-sprite-anchor, bottom);
 }
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-tint {
     z-index: 2;
@@ -882,7 +916,10 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     gap: 3px;
     overflow: hidden;
 }
-#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-image { width: 100%; height: 100%; object-fit: contain; }
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-image {
+    width: 100%; height: 100%; object-fit: var(--cvn-sprite-fit, contain);
+    object-position: center var(--cvn-sprite-anchor, bottom);
+}
 #chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label { font-size: .62rem; padding: 2px 3px; }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue { grid-column: 2; grid-row: 1; border: 0; box-shadow: none; }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-dialogue-text { padding: clamp(16px, 2.6vw, 34px); }
@@ -1029,7 +1066,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     max-width: 16%;
     flex: 0 0 auto;
 }
-#chronicle-vn-overlay.is-immersive .cvn-actor-media { height: calc(100% - 24px); }
+#chronicle-vn-overlay.is-immersive .cvn-actor-media { height: 100%; flex: 1 1 auto; }
 #chronicle-vn-overlay.is-immersive .cvn-actor-label { font-size: .78rem; }
 #chronicle-vn-overlay .cvn-immersive-controls {
     display: none;
@@ -1069,9 +1106,11 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     position: absolute;
     left: clamp(18px, 5vw, 88px);
     right: clamp(18px, 5vw, 88px);
-    bottom: clamp(18px, 4vh, 56px);
-    max-height: min(36vh, 360px);
-    min-height: 110px;
+    bottom: clamp(14px, 3vh, 36px);
+    height: clamp(128px, 34dvh, 360px);
+    max-height: calc(100% - 24px);
+    min-height: 0;
+    overflow: hidden;
     border: 1px solid var(--cvn-border);
     background: color-mix(in srgb, var(--cvn-panel) 96%, transparent);
     backdrop-filter: blur(12px);
@@ -1106,7 +1145,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(200px, 46%) minmax(0, 1fr); }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer { grid-template-columns: minmax(150px, 1.05fr) minmax(0, .95fr); gap: 8px; padding: 7px; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { width: 100%; max-width: 100%; min-width: 0; gap: 4px; padding: 5px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: calc(100% - 26px); min-height: 0; flex: 1 1 auto; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: auto; min-height: 0; flex: 1 1 auto; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 64px; height: 82px; font-size: 1rem; }
     #chronicle-vn-overlay .cvn-dialogue-text { padding: 12px 14px 16px; }
     #chronicle-vn-overlay .cvn-header { gap: 6px; padding-inline: 6px; }
@@ -1143,7 +1182,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
         grid-template-rows: minmax(0, 1fr);
     }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { width: 100%; max-width: 100%; min-width: 0; min-height: 0; height: 100%; gap: 2px; padding: 2px; }
-    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: calc(100% - 22px); min-height: 0; flex: 1 1 auto; }
+    #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { width: 100%; height: auto; min-height: 0; flex: 1 1 auto; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-placeholder { width: 42px; height: 60px; font-size: 1rem; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { width: 100%; text-align: center; font-size: .62rem; padding: 2px 1px; flex-basis: 20px; }
     #chronicle-vn-overlay[data-layout="conversation"] .cvn-cast-layer[data-has-active="false"] .cvn-companion-grid { grid-column: 1 / -1; }
@@ -1266,7 +1305,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-actor-media {
     width: 100%;
-    height: 0;
+    height: auto;
     flex: 1 1 auto;
     min-height: 0;
 }
@@ -1275,8 +1314,8 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     height: 100%;
     max-width: 100%;
     max-height: 100%;
-    object-fit: contain;
-    object-position: center bottom;
+    object-fit: var(--cvn-sprite-fit, contain);
+    object-position: center var(--cvn-sprite-anchor, bottom);
 }
 #chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label { display: none; }
 
@@ -1287,7 +1326,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     transform-origin: center bottom;
 }
 #chronicle-vn-overlay .cvn-actor-media {
-    height: 0;
+    height: auto;
     flex: 1 1 auto;
     min-height: 0;
     margin: 0;
@@ -1296,17 +1335,21 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     transform: scale(var(--cvn-active-scale, 1.03));
     transform-origin: center bottom;
 }
-#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { height: 0; flex: 1 1 auto; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { height: auto; flex: 1 1 auto; }
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { padding-bottom: 0; }
 #chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { margin: 0; }
 #chronicle-vn-overlay[data-layout="stage"] .cvn-actor-label,
 #chronicle-vn-overlay[data-layout="nvl"] .cvn-actor-label { display: none; }
 
-/* NVL: keep the scene and cast full-size behind a translucent reading panel. */
+/* NVL is a full-message reading surface over the character scene. Each next
+   part is appended to one scrollable transcript instead of replacing the page.
+   The panel fills the reader scene so long messages can use the whole viewport. */
 #chronicle-vn-overlay[data-layout="nvl"] .cvn-main {
     display: block;
     position: relative;
+    min-width: 0;
     min-height: 0;
+    overflow: hidden;
     background: transparent;
 }
 #chronicle-vn-overlay[data-layout="nvl"] .cvn-stage {
@@ -1332,21 +1375,29 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue {
     position: absolute;
     z-index: 7;
+    top: 10px;
+    bottom: 10px;
     left: 50%;
-    bottom: clamp(14px, 4vh, 48px);
-    width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 32px));
-    max-height: min(54%, 560px);
-    min-height: 100px;
+    width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 20px));
+    height: auto;
+    max-height: none;
+    min-height: 0;
     transform: translateX(-50%);
     border: 1px solid var(--cvn-border);
     border-radius: 3px;
     background: color-mix(in srgb, var(--cvn-panel) var(--cvn-nvl-panel-opacity, 78%), transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
     box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
 }
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-topline { background: transparent; }
 #chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-text {
-    padding: clamp(14px, 2vw, 28px);
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 0;
+    overflow-y: auto;
+    padding: clamp(18px, 3vw, 42px);
+    scroll-behavior: smooth;
 }
 
 /* Fullscreen status is a compact floating badge, not a normal-flow child of
@@ -1384,14 +1435,16 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay.is-immersive .cvn-actor-label { display: none !important; }
 #chronicle-vn-overlay.is-immersive .cvn-actor.is-placeholder-only { display: none !important; }
 #chronicle-vn-overlay.is-immersive .cvn-actor-media { height: 100%; }
-#chronicle-vn-overlay.is-immersive .cvn-actor-image { object-position: center bottom; }
+#chronicle-vn-overlay.is-immersive .cvn-actor-image { object-position: center var(--cvn-sprite-anchor, bottom); }
 #chronicle-vn-overlay.is-immersive[data-layout="nvl"] .cvn-dialogue {
+    top: 8px;
+    bottom: 8px;
     left: 50%;
     right: auto;
-    bottom: clamp(18px, 4vh, 56px);
-    width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 120px));
-    max-height: min(54vh, 560px);
-    min-height: 110px;
+    width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 20px));
+    height: auto;
+    max-height: none;
+    min-height: 0;
     transform: translateX(-50%);
     background: color-mix(in srgb, var(--cvn-panel) var(--cvn-nvl-panel-opacity, 78%), transparent);
 }
@@ -1431,7 +1484,8 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 @media (max-width: 560px) {
     #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); }
-    #chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue { width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 20px)); max-height: 58%; }
+    #chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue { width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 12px)); top: 6px; bottom: 6px; }
+    #chronicle-vn-overlay.is-immersive:not([data-layout="nvl"]) .cvn-dialogue { height: clamp(116px, 40dvh, 300px); max-height: calc(100% - 14px); }
     #chronicle-vn-overlay .cvn-composer-row,
     #chronicle-vn-overlay.is-immersive .cvn-composer-row { grid-template-columns: minmax(0, 1fr) 82px; gap: 6px; }
     #chronicle-vn-overlay .cvn-send,
@@ -1459,3 +1513,163 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     font-family: var(--cvn-ui-font, var(--uiFont, system-ui, sans-serif));
 }
 #chronicle-vn-overlay .cvn-quick-replies-slot { max-height: 104px; overflow: auto; }
+
+
+/* Keep mixed sprite aspect ratios predictable in every layout. `contain` is
+   the lossless default; `cover` crops and `fill` deliberately stretches. */
+#chronicle-vn-overlay .cvn-actor-image {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: var(--cvn-sprite-fit, contain);
+    object-position: center var(--cvn-sprite-anchor, bottom);
+    transform-origin: center bottom;
+}
+#chronicle-vn-overlay .cvn-actor-media { height: auto; flex: 1 1 auto; margin: 0; }
+#chronicle-vn-overlay.is-immersive .cvn-actor-media { height: 100%; }
+#chronicle-vn-overlay.is-immersive .cvn-actor-image { object-position: center var(--cvn-sprite-anchor, bottom); }
+
+/* Long fullscreen passages stay inside a bounded dialogue box. The box itself
+   never grows beyond the viewport; only its text region scrolls. */
+#chronicle-vn-overlay.is-immersive:not([data-layout="nvl"]) .cvn-dialogue {
+    height: clamp(128px, 34dvh, 360px);
+    max-height: calc(100% - 20px);
+    min-height: 0;
+    overflow: hidden;
+}
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-block { flex: 1 1 auto; min-height: 0; height: 100%; }
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-text {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 0;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue { overflow: hidden; }
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-block { flex: 1 1 auto; min-height: 0; height: 100%; }
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-text { min-height: 0; height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+
+/* -------------------- 1.10.0 sizing and overflow safeguards -------------------- */
+/* Every actor gets a real, bounded image viewport. Percent-sized <img> elements
+   can now resolve against a known box, so contain/cover/fill work consistently
+   for portrait, landscape and square sprites in every layout. */
+#chronicle-vn-overlay .cvn-actor {
+    min-height: 0;
+    overflow: hidden;
+}
+#chronicle-vn-overlay .cvn-actor-media,
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media,
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-media,
+#chronicle-vn-overlay.is-immersive .cvn-actor-media,
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-actor-media {
+    width: 100%;
+    height: 0 !important;
+    min-height: 0 !important;
+    flex: 1 1 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: stretch;
+    overflow: hidden;
+}
+#chronicle-vn-overlay .cvn-actor-image,
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-image,
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: var(--cvn-sprite-fit, contain);
+    object-position: center var(--cvn-sprite-anchor, bottom);
+}
+
+/* Fullscreen dialogue is bounded by the stage. Long content scrolls inside the
+   text pane rather than increasing the panel's height or escaping the viewport. */
+#chronicle-vn-overlay.is-immersive .cvn-main {
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100%;
+    overflow: hidden !important;
+}
+#chronicle-vn-overlay.is-immersive:not([data-layout="nvl"]) .cvn-dialogue {
+    top: auto;
+    right: clamp(14px, 4vw, 64px);
+    bottom: clamp(10px, 2vh, 24px);
+    left: clamp(14px, 4vw, 64px);
+    width: auto;
+    height: clamp(112px, 36dvh, 320px);
+    min-height: 0 !important;
+    max-height: calc(100% - 20px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-block {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    flex-direction: column !important;
+    width: 100%;
+    height: 100%;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-topline {
+    flex: 0 0 auto !important;
+    min-width: 0;
+}
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-text {
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    height: 0 !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-text pre,
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-text table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+/* NVL is one full-message transcript. Newly revealed parts append to the same
+   bounded, full-scene pane; the next chat message starts a fresh transcript. */
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue {
+    display: flex !important;
+    flex-direction: column !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-block {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    flex-direction: column !important;
+    width: 100%;
+    height: 100%;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-text {
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    height: 0 !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0 - fullscreen overflow, sprite aspect ratios and full-message NVL
+
+- Bounded fullscreen dialogue panels to the available stage height; long content now scrolls inside the text pane instead of expanding beyond the viewport. The rule also covers large tables and preformatted blocks.
+- Rebuilt sprite media frames as bounded flex/grid viewports so images with portrait, landscape and square intrinsic aspect ratios render predictably. `contain` preserves the entire sprite by default; `cover` crops to fill; `fill` stretches.
+- Fixed layout-specific Cast Cards CSS that forced `object-fit: contain`, which previously overrode the user's selected `cover` or `fill` setting. Sprite fit and vertical anchor remain part of saved appearance presets.
+- Confirmed NVL semantics: all revealed parts of the current chat message are rendered together in one full-scene transcript; advancing reveals the next part beneath earlier text. Moving to another chat message starts a new transcript. The transcript itself scrolls inside the NVL panel.
+- Added regression tests for bounded fullscreen dialogue, aspect-ratio viewports and layout-specific fit precedence, plus progressive same-message NVL accumulation.
+
+
+
 ## 1.9.1 - NVL, Quick Replies, composer and thought presentation
 
 - Added a dedicated NVL layout with translucent scene-overlaid dialogue and configurable panel width/opacity.

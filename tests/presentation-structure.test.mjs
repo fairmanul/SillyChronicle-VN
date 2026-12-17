@@ -2,19 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [renderer, css, app] = await Promise.all([
+const [renderer, css, app, config] = await Promise.all([
     readFile(new URL('../src/renderer.js', import.meta.url), 'utf8'),
     readFile(new URL('../style.css', import.meta.url), 'utf8'),
     readFile(new URL('../src/app.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/config.js', import.meta.url), 'utf8'),
 ]);
 
 test('speaker nameplate is a dedicated top row, not SillyTavern character-name markup', () => {
     assert.match(renderer, /cvn-dialogue-topline/);
     assert.match(renderer, /cvn-speaker-name-plate/);
     assert.doesNotMatch(renderer.match(/this\.speakerNameBlock\s*=\s*createElement\([^;]+;/)?.[0] ?? '', /ch_name|name_text/);
-    assert.match(css, /\.cvn-dialogue-block\s*\{[^}]*grid-template-rows:\s*auto minmax\(0,\s*1fr\)/s);
-    assert.match(css, /\.cvn-dialogue-block \.cvn-dialogue-topline\s*\{[^}]*grid-row:\s*1/s);
-    assert.match(css, /\.cvn-dialogue-block \.cvn-dialogue-text\s*\{[^}]*grid-row:\s*2/s);
+    assert.match(css, /\.cvn-dialogue-block\s*\{[^}]*display:\s*flex\s*!important/s);
+    assert.match(css, /\.cvn-dialogue-block\s*\{[^}]*min-height:\s*0/s);
+    assert.match(css, /\.cvn-dialogue-block \.cvn-dialogue-topline\s*\{[^}]*flex:\s*0 0 auto/s);
+    assert.match(css, /\.cvn-dialogue-block \.cvn-dialogue-text\s*\{[^}]*flex:\s*1 1 auto/s);
 });
 
 test('Cast Cards has separate primary and companion regions with isolated sprite viewports', () => {
@@ -23,7 +25,7 @@ test('Cast Cards has separate primary and companion regions with isolated sprite
     assert.match(css, /data-layout="conversation"\] \.cvn-active-actor-slot/);
     assert.match(css, /data-layout="conversation"\] \.cvn-companion-grid/);
     assert.match(css, /\.cvn-actor-media\s*\{[^}]*isolation:\s*isolate/s);
-    assert.match(css, /\.cvn-actor-image\s*\{[^}]*object-fit:\s*contain/s);
+    assert.match(css, /\.cvn-actor-image\s*\{[^}]*object-fit:\s*var\(--cvn-sprite-fit,\s*contain\)/s);
 });
 
 test('the settings label describes the primary-speaker and companion-grid composition', () => {
@@ -90,4 +92,75 @@ test('annotates formatted thought nodes using source markers before dialogue pag
 
 test('nested formatting inside one thought remains a single continuous thought fragment', () => {
     assert.match(renderer, /interval\.start <= previous\.end/);
+});
+
+
+test('fullscreen dialogue uses a bounded box and scrolls long text internally', () => {
+    assert.match(css, /is-immersive:not\(\[data-layout=\"nvl\"\]\) \.cvn-dialogue\s*\{[^}]*height:\s*clamp\(128px,\s*34dvh,\s*360px\)/s);
+    assert.match(css, /is-immersive \.cvn-dialogue-text\s*\{[^}]*overflow-y:\s*auto/s);
+    assert.match(css, /cvn-dialogue-block\s*\{[^}]*min-height:\s*0/s);
+});
+
+test('sprite fitting supports mixed aspect ratios with a lossless default and explicit alternatives', () => {
+    assert.match(config, /spriteFit:\s*'contain'/);
+    assert.match(config, /spriteAnchor:\s*'bottom'/);
+    assert.match(app, /Sprite aspect-ratio handling/);
+    assert.match(app, /value: 'contain'/);
+    assert.match(app, /value: 'cover'/);
+    assert.match(app, /value: 'fill'/);
+    assert.match(css, /object-fit:\s*var\(--cvn-sprite-fit,\s*contain\)/);
+    assert.match(css, /object-position:\s*center var\(--cvn-sprite-anchor,\s*bottom\)/);
+});
+
+test('sprite media no longer reserves an empty label-height gap in fullscreen', () => {
+    assert.match(css, /is-immersive \.cvn-actor-media\s*\{[^}]*height:\s*100%/s);
+    assert.doesNotMatch(css, /is-immersive \.cvn-actor-media\s*\{[^}]*height:\s*calc\(100%\s*-\s*24px\)/s);
+});
+
+test('NVL is a full-scene translucent panel with an independently scrollable transcript', () => {
+    assert.match(css, /data-layout="nvl"\] \.cvn-dialogue\s*\{[^}]*top:\s*10px[^}]*bottom:\s*10px/s);
+    assert.match(css, /data-layout="nvl"\] \.cvn-dialogue-text\s*\{[^}]*overflow-y:\s*auto/s);
+    assert.match(renderer, /renderNvlTranscript\(parts, safePartCursor, settings\)/);
+    assert.match(renderer, /getNvlTranscriptParts\(parts, currentIndex\)/);
+    assert.match(renderer, /cvn-nvl-entry-body/);
+});
+
+
+test('all sprite layouts use a bounded flex viewport for mixed intrinsic aspect ratios', () => {
+    assert.match(css, /#chronicle-vn-overlay \.cvn-actor-media\s*\{[^}]*height:\s*0[^}]*flex:\s*1 1 0[^}]*display:\s*grid/s);
+    assert.match(css, /data-layout="conversation"\] \.cvn-actor-image\s*\{[^}]*object-fit:\s*var\(--cvn-sprite-fit,\s*contain\)/s);
+    assert.match(css, /data-layout="chat"\] \.cvn-actor-image\s*\{[^}]*object-fit:\s*var\(--cvn-sprite-fit,\s*contain\)/s);
+    assert.match(css, /max-width:\s*100%/);
+    assert.match(css, /max-height:\s*100%/);
+});
+
+test('sprite ratio preference is not overridden by a layout-specific fixed contain rule', () => {
+    const conversationImageRule = css.match(/#chronicle-vn-overlay\[data-layout="conversation"\] \.cvn-actor-image\s*\{([^}]*)\}/s)?.[1] ?? '';
+    assert.match(conversationImageRule, /object-fit:\s*var\(--cvn-sprite-fit,\s*contain\)/);
+    assert.doesNotMatch(conversationImageRule, /object-fit:\s*contain\s*;/);
+});
+
+test('fullscreen dialogue and its text pane cannot expand beyond the stage viewport', () => {
+    const fullscreenDialogueRules = [...css.matchAll(/#chronicle-vn-overlay\.is-immersive:not\(\[data-layout="nvl"\]\) \.cvn-dialogue\s*\{([^}]*)\}/gs)];
+    const fullscreenTextRules = [...css.matchAll(/#chronicle-vn-overlay\.is-immersive \.cvn-dialogue-text\s*\{([^}]*)\}/gs)];
+    const fullscreenDialogue = fullscreenDialogueRules.at(-1)?.[1] ?? '';
+    const fullscreenText = fullscreenTextRules.at(-1)?.[1] ?? '';
+    assert.match(fullscreenDialogue, /max-height:\s*calc\(100% - 20px\)\s*!important/);
+    assert.match(fullscreenDialogue, /overflow:\s*hidden\s*!important/);
+    assert.match(fullscreenText, /height:\s*0\s*!important/);
+    assert.match(fullscreenText, /min-height:\s*0\s*!important/);
+    assert.match(fullscreenText, /overflow-y:\s*auto\s*!important/);
+});
+
+test('NVL accumulates all revealed parts of one message inside one full-scene transcript', () => {
+    const nvlDialogueRules = [...css.matchAll(/#chronicle-vn-overlay\[data-layout="nvl"\] \.cvn-dialogue\s*\{([^}]*)\}/gs)];
+    const nvlTextRules = [...css.matchAll(/#chronicle-vn-overlay\[data-layout="nvl"\] \.cvn-dialogue-text\s*\{([^}]*)\}/gs)];
+    const nvlDialogue = nvlDialogueRules.at(-1)?.[1] ?? '';
+    const nvlText = nvlTextRules.at(-1)?.[1] ?? '';
+    assert.match(nvlDialogue, /overflow:\s*hidden\s*!important/);
+    assert.match(nvlText, /overflow-y:\s*auto\s*!important/);
+    assert.match(renderer, /const visibleParts = getNvlTranscriptParts\(parts, currentIndex\)/);
+    assert.match(renderer, /for \(const part of visibleParts\)/);
+    assert.match(renderer, /transcript\.append\(entry\)/);
+    assert.match(renderer, /this\.dialogueText\.replaceChildren\(transcript\)/);
 });

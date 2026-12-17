@@ -171,3 +171,15 @@ test('manifest and package versions stay in sync for release packaging', async (
     ]);
     assert.equal(manifest.version, pkg.version);
 });
+
+
+test('sprite aspect-ratio controls are included in saved appearance presets', () => {
+    const appearance = snapshotAppearance({ ...DEFAULT_SETTINGS, spriteFit: 'cover', spriteAnchor: 'center' });
+    assert.equal(appearance.spriteFit, 'cover');
+    assert.equal(appearance.spriteAnchor, 'center');
+    const target = { ...DEFAULT_SETTINGS };
+    assert.equal(applyPresetValues(target, { values: appearance }), true);
+    assert.equal(target.spriteFit, 'cover');
+    assert.equal(target.spriteAnchor, 'center');
+});
+
