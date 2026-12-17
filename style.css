@@ -1853,7 +1853,7 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     border-radius: 0;
 }
 
-/* Four explicit fullscreen navigation actions: page and whole-message moves. */
+/* Immersive whole-message actions are moved into the dialogue toolbar in the final layout contract. */
 #chronicle-vn-overlay .cvn-immersive-message-nav {
     position: absolute;
     z-index: 13;
@@ -1879,9 +1879,6 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 #chronicle-vn-overlay .cvn-immersive-next-message { left: calc(50% + 10px); }
 #chronicle-vn-overlay .cvn-immersive-message-nav:disabled { opacity: .22; cursor: default; }
 
-#chronicle-vn-settings [data-layout-help="chat"][hidden] {
-    display: none !important;
-}
 #chronicle-vn-settings .cvn-navigation-key-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3528,5 +3525,146 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     #chronicle-vn-overlay[data-layout="chat"] > .cvn-main > .cvn-dialogue {
         border-left: 0 !important;
         border-top: 1px solid var(--cvn-border) !important;
+    }
+}
+
+
+/* ===================== 1.17.0 navigation and Chat proportions ===================== */
+/* Immersive navigation is a single toolbar in the dialogue nameplate. Both
+   page and whole-message controls share one row, so no arrows float over the
+   portrait or transcript. */
+#chronicle-vn-overlay.is-immersive .cvn-dialogue-topline,
+#chronicle-vn-overlay:fullscreen .cvn-dialogue-topline {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-rows: auto auto !important;
+    align-items: center !important;
+    gap: 5px 8px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-speaker-name-plate,
+#chronicle-vn-overlay:fullscreen .cvn-speaker-name-plate {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-part-label,
+#chronicle-vn-overlay:fullscreen .cvn-part-label {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-message-navigation,
+#chronicle-vn-overlay:fullscreen .cvn-message-navigation {
+    display: flex !important;
+    position: relative !important;
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    justify-self: end !important;
+    align-self: center !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-message-navigation::-webkit-scrollbar,
+#chronicle-vn-overlay:fullscreen .cvn-message-navigation::-webkit-scrollbar {
+    display: none !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-message-navigation .cvn-immersive-message-nav,
+#chronicle-vn-overlay.is-immersive .cvn-message-navigation .cvn-immersive-nav,
+#chronicle-vn-overlay:fullscreen .cvn-message-navigation .cvn-immersive-message-nav,
+#chronicle-vn-overlay:fullscreen .cvn-message-navigation .cvn-immersive-nav {
+    position: relative !important;
+    inset: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    display: grid !important;
+    flex: 0 0 30px !important;
+    place-items: center !important;
+    width: 30px !important;
+    min-width: 30px !important;
+    max-width: 30px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: var(--cvn-ui-radius, 2px) !important;
+    font-size: .84rem !important;
+    line-height: 1 !important;
+    opacity: .88;
+    z-index: auto !important;
+    pointer-events: auto !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-main > .cvn-immersive-controls,
+#chronicle-vn-overlay:fullscreen .cvn-main > .cvn-immersive-controls {
+    display: none !important;
+}
+
+/* A first-message action is distinct from Previous message: it always returns
+   to message 1, part 1, while preserving the normal boundary-disabled state. */
+#chronicle-vn-overlay .cvn-nav-first-message,
+#chronicle-vn-overlay .cvn-immersive-first-message {
+    color: var(--cvn-accent) !important;
+    font-weight: 800 !important;
+}
+#chronicle-vn-overlay .cvn-nav:disabled,
+#chronicle-vn-overlay .cvn-message-navigation button:disabled {
+    opacity: .24 !important;
+    cursor: default !important;
+}
+
+/* Give the transcript a larger share of the Chat split view while keeping a
+   sufficiently wide portrait stage for a full-height active speaker. */
+#chronicle-vn-overlay[data-layout="chat"] > .cvn-main {
+    grid-template-columns: minmax(205px, 32%) minmax(0, 1fr) !important;
+}
+#chronicle-vn-overlay.is-immersive[data-layout="chat"] > .cvn-main,
+#chronicle-vn-overlay:fullscreen[data-layout="chat"] > .cvn-main {
+    grid-template-columns: minmax(220px, 34%) minmax(0, 1fr) !important;
+}
+
+/* The footer contains six compact actions plus a flexible position indicator. */
+#chronicle-vn-overlay .cvn-footer {
+    grid-template-columns: repeat(3, minmax(28px, 34px)) minmax(0, 1fr) repeat(3, minmax(28px, 34px)) !important;
+    gap: 5px !important;
+}
+#chronicle-vn-overlay .cvn-footer .cvn-nav {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding-inline: 0 !important;
+}
+@media (max-width: 560px) {
+    #chronicle-vn-overlay .cvn-footer {
+        grid-template-columns: repeat(3, minmax(25px, 29px)) minmax(0, 1fr) repeat(3, minmax(25px, 29px)) !important;
+        gap: 3px !important;
+        padding-inline: 4px !important;
+    }
+    #chronicle-vn-overlay.is-immersive .cvn-dialogue-topline,
+    #chronicle-vn-overlay:fullscreen .cvn-dialogue-topline {
+        padding: 7px 9px !important;
+    }
+    #chronicle-vn-overlay.is-immersive .cvn-message-navigation .cvn-immersive-message-nav,
+    #chronicle-vn-overlay.is-immersive .cvn-message-navigation .cvn-immersive-nav,
+    #chronicle-vn-overlay:fullscreen .cvn-message-navigation .cvn-immersive-message-nav,
+    #chronicle-vn-overlay:fullscreen .cvn-message-navigation .cvn-immersive-nav {
+        flex-basis: 28px !important;
+        width: 28px !important;
+        min-width: 28px !important;
+        max-width: 28px !important;
     }
 }

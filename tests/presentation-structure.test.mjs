@@ -244,7 +244,7 @@ test('keyboard navigation is configurable, uses event.code, and can be disabled 
 });
 
 test('fullscreen navigation overlays the entire main viewport rather than only the sprite stage', () => {
-    assert.match(renderer, /this\.main\.append\(this\.stage, this\.dialogue, this\.immersiveStatus, this\.immersiveControls\)/);
+    assert.match(renderer, /this\.main\.append\(this\.stage, this\.dialogue, this\.immersiveStatus\)/);
     assert.doesNotMatch(renderer, /this\.stage\.append\([^;]*immersiveStatus/s);
 });
 
@@ -304,8 +304,8 @@ test('hotkey capture button is a compact Press control', () => {
 });
 
 test('Chat mode retains its public name and reserves a wide speaker rail for the active sprite', () => {
-    assert.match(app, /<option value=\"chat\">Chat<\/option>/);
-    assert.match(css, /data-layout="chat"\] \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(240px,\s*40%\)/s);
+    assert.match(app, /Chat · transcript-style/);
+    assert.match(css, /data-layout="chat"\] > \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(205px,\s*32%\)/s);
     assert.match(css, /data-layout="chat"\] \.cvn-active-actor-slot > \.cvn-actor \.cvn-actor-media\s*\{[^}]*height:\s*100%/s);
     assert.match(css, /data-layout="chat"\] \.cvn-active-actor-slot > \.cvn-actor \.cvn-actor-image\s*\{[^}]*object-fit:\s*var\(--cvn-sprite-fit/s);
 });
@@ -313,7 +313,7 @@ test('Chat mode retains its public name and reserves a wide speaker rail for the
 test('fullscreen geometry is isolated per layout and uses a two-row viewport plus composer', () => {
     assert.match(css, /#chronicle-vn-overlay\.is-immersive\s*\{[^}]*grid-template-rows:\s*minmax\(0,\s*1fr\) auto/s);
     assert.match(css, /is-immersive\[data-layout="conversation"\] > \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.08fr\)/s);
-    assert.match(css, /is-immersive\[data-layout="chat"\] > \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(320px,\s*40%\)/s);
+    assert.match(css, /is-immersive\[data-layout="chat"\] > \.cvn-main,[\s\S]*?grid-template-columns:\s*minmax\(220px,\s*34%\)/);
     assert.match(css, /is-immersive\[data-layout="stage"\] \.cvn-main > \.cvn-dialogue/);
     assert.match(css, /is-immersive\[data-layout="nvl"\] \.cvn-main > \.cvn-dialogue/);
 });

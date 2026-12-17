@@ -1,6 +1,14 @@
-# Chronicle VN Reader 1.16.0
+# Chronicle VN Reader 1.17.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.17.0: first-message navigation, unified controls and wider Chat transcript
+
+- Added **Go to first message** in the ordinary footer and immersive toolbar. It returns to the first stored chat message and its first page in one action.
+- Moved the Chat explanation into the presentation selector label: **Chat · transcript-style (active portrait + scrollable dialogue)**. No separate help paragraph appears underneath the selector.
+- Immersive navigation now uses one dedicated row in the dialogue nameplate for first/previous/next/latest message and previous/next part. The controls no longer compete with floating scene-edge arrows.
+- Widened the Chat dialogue pane by reducing the portrait rail to 32% in ordinary mode and 34% in immersive mode. Portraits remain bounded and proportionally contained.
+- Added regression coverage for navigation boundaries, toolbar placement and the updated Chat proportions.
 
 ## 1.16.0: Chat sprite visibility, transcript navigation and Cast Cards sizing
 
@@ -120,7 +128,7 @@ Fullscreen is independent from the reader layout; it no longer silently converts
 - **Stage**: character sprites layered over the scene with the dialogue panel below.
 - **NVL**: the scene remains visible behind a wide translucent transcript panel.
 
-Fullscreen includes four on-screen navigation actions: previous part, next part, previous message, and next message. The message buttons navigate between stored chat messages; part buttons navigate within the current message.
+The ordinary footer includes first/previous/next/latest message controls and previous/next part controls. Immersive mode gathers all six actions into one toolbar below the speaker nameplate. **Go to first message** opens message 1, part 1; **Jump to latest message** opens the final page of the last message.
 
 ### Keyboard navigation
 

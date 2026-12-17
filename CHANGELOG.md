@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.17.0
+- Added **Go to first message** navigation in the ordinary footer and immersive reader toolbar. It returns to the first message and its first page in one action, with boundary-aware disabled states.
+- Moved the Chat transcript-style explanation into the presentation selector label and removed the separate help paragraph below the selector.
+- Unified immersive navigation controls into one dedicated toolbar: first/previous/next/latest message and previous/next part. Floating scene-edge arrows are no longer mixed with nameplate buttons, reducing control overlap in Chat and Cast Cards.
+- Widened the Chat dialogue pane by reducing the active portrait rail to 32% in ordinary mode and 34% in immersive mode; the sprite remains proportionally contained.
+- Added regression coverage for first-message navigation, presentation selector wording, unified control placement and the wider Chat dialogue pane.
+
 ## 1.16.0
 - Moved immersive previous/next-message and jump-to-latest controls into the dialogue nameplate so they no longer cover the transcript. Previous/next-part controls remain at the scene edges.
 - Fixed ordinary Chat cast rendering with explicit named scene/dialogue areas, a defined grid row, and a full-size cast layer. The active portrait and compact companion strip now have deterministic layout slots.

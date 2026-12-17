@@ -12,21 +12,18 @@ const [renderer, css, app, manifest, packageJson] = await Promise.all([
 
 const finalLayoutRules = css.slice(css.lastIndexOf('1.16.0 Chat and fullscreen composition'));
 
-test('whole-message navigation is in the dialogue nameplate, not over transcript text', () => {
+test('immersive navigation uses a single nameplate toolbar rather than floating scene controls', () => {
     assert.match(renderer, /this\.messageNavigation\s*=\s*createElement\('div', 'cvn-message-navigation'\)/);
-    assert.match(renderer, /this\.messageNavigation\.append\([\s\S]*?immersivePreviousMessageButton[\s\S]*?immersiveNextMessageButton[\s\S]*?immersiveJumpToEndButton/);
+    assert.match(renderer, /this\.messageNavigation\.append\([\s\S]*?immersivePreviousButton[\s\S]*?immersiveNextButton[\s\S]*?immersiveNextMessageButton[\s\S]*?immersiveJumpToEndButton/);
     assert.match(renderer, /this\.dialogueTopline\.append\(this\.speakerNameBlock, this\.partLabel, this\.messageNavigation\)/);
-    const overlayControls = renderer.match(/this\.immersiveControls\.append\(([\s\S]*?)\);/)?.[1] ?? '';
-    assert.match(overlayControls, /immersivePreviousButton/);
-    assert.match(overlayControls, /immersiveNextButton/);
-    assert.doesNotMatch(overlayControls, /immersivePreviousMessageButton|immersiveNextMessageButton|immersiveJumpToEndButton/);
+    assert.doesNotMatch(renderer, /this\.immersiveControls\.append/);
     assert.match(finalLayoutRules, /\.cvn-message-navigation \.cvn-immersive-message-nav\s*\{[^}]*position:\s*relative\s*!important/s);
     assert.match(finalLayoutRules, /\.cvn-message-navigation[\s\S]*?display:\s*flex\s*!important/s);
 });
 
-test('Chat setting explains the transcript-style layout', () => {
-    assert.match(app, /data-layout-help="chat"/);
-    assert.match(app, /Chat · transcript-style: a large portrait of the active speaker beside a scrollable dialogue transcript/);
+test('Chat presentation label includes its transcript-style description', () => {
+    assert.ok(app.includes('<option value="chat">Chat · transcript-style (active portrait + scrollable dialogue)</option>'));
+    assert.doesNotMatch(app, /data-layout-help="chat"/);
 });
 
 test('ordinary Chat has an explicit grid row and visible stage/cast geometry', () => {
@@ -53,21 +50,19 @@ test('immersive Cast Cards reserve a hero portrait region and preserve sprite as
     assert.match(finalLayoutRules, /\.is-immersive\[data-layout="conversation"\] \.cvn-actor-image[\s\S]*?object-fit:\s*contain\s*!important/);
 });
 
-test('reader package and extension manifest are versioned 1.16.0', () => {
-    assert.equal(JSON.parse(manifest).version, '1.16.0');
-    assert.equal(JSON.parse(packageJson).version, '1.16.0');
+test('reader package and extension manifest are versioned 1.17.0', () => {
+    assert.equal(JSON.parse(manifest).version, '1.17.0');
+    assert.equal(JSON.parse(packageJson).version, '1.17.0');
 });
 
-test('immersive message navigation has a bounded nameplate row', () => {
-    assert.match(finalLayoutRules, /\.is-immersive \.cvn-dialogue-topline,[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\) auto auto/);
-    assert.match(finalLayoutRules, /\.is-immersive \.cvn-message-navigation \.cvn-immersive-message-nav,[\s\S]*?min-width:\s*clamp\(25px,\s*2\.2vw,\s*32px\)/);
+test('immersive navigation has a dedicated second nameplate row', () => {
+    assert.match(finalLayoutRules, /\.cvn-dialogue-topline,[\s\S]*?grid-template-rows:\s*auto auto/);
+    assert.match(finalLayoutRules, /\.cvn-message-navigation,[\s\S]*?grid-column:\s*1\s*[/]\s*-1[\s\S]*?grid-row:\s*2/);
 });
 
-test('Chat transcript help is shown only when Chat is selected', () => {
-    assert.match(app, /chatHelp\.hidden\s*=\s*settings\.layout\s*!==\s*'chat'/);
-    assert.match(app, /chatHelp\.hidden\s*=\s*value\s*!==\s*'chat'/);
-    assert.match(css, /#chronicle-vn-settings \[data-layout-help="chat"\]\[hidden\]\s*\{\s*display:\s*none\s*!important/s);
-    assert.match(app, /Chat · transcript-style:/);
+test('Chat transcript-style wording is part of the selector label', () => {
+    assert.match(app, /Chat · transcript-style/);
+    assert.doesNotMatch(app, /data-layout-help="chat"|chatHelp/);
 });
 
 test('fullscreen Cast Cards lets a lone active portrait use the full cast width', () => {

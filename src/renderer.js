@@ -506,7 +506,6 @@ export class VNRenderer {
         this.letterboxBottom = createElement('div', 'cvn-letterbox cvn-letterbox-bottom');
         // Persistent on-screen navigation for immersive/fullscreen mode. The
         // ordinary footer stays hidden there, so these controls remain reachable.
-        this.immersiveControls = createElement('div', 'cvn-immersive-controls');
         this.immersivePreviousButton = makeButton(
             'cvn-immersive-nav cvn-immersive-prev', '‹', 'Previous dialogue part',
             () => this.onNavigate?.('previous'),
@@ -514,6 +513,10 @@ export class VNRenderer {
         this.immersiveNextButton = makeButton(
             'cvn-immersive-nav cvn-immersive-next', '›', 'Next dialogue part',
             () => this.onNavigate?.('next'),
+        );
+        this.immersiveFirstMessageButton = makeButton(
+            'cvn-immersive-message-nav cvn-immersive-first-message', '⏮', 'Go to the first message',
+            () => this.onNavigate?.('first-message'),
         );
         this.immersivePreviousMessageButton = makeButton(
             'cvn-immersive-message-nav cvn-immersive-prev-message', '‹‹', 'Previous message',
@@ -527,16 +530,16 @@ export class VNRenderer {
             'cvn-immersive-message-nav cvn-immersive-jump-end', '⇊', 'Jump to the latest message',
             () => this.onNavigate?.('latest'),
         );
-        // Part navigation floats at the scene edges. Whole-message navigation
-        // lives inside the dialogue nameplate so it never covers readable text.
-        this.immersiveControls.append(
+        // Keep every immersive navigation action in one dedicated toolbar.
+        // This avoids mixing floating scene arrows with nameplate controls in
+        // Chat and Cast Cards, where both sets otherwise compete for space.
+        this.messageNavigation = createElement('div', 'cvn-message-navigation');
+        this.messageNavigation.setAttribute('aria-label', 'Reader navigation');
+        this.messageNavigation.append(
+            this.immersiveFirstMessageButton,
+            this.immersivePreviousMessageButton,
             this.immersivePreviousButton,
             this.immersiveNextButton,
-        );
-        this.messageNavigation = createElement('div', 'cvn-message-navigation');
-        this.messageNavigation.setAttribute('aria-label', 'Message navigation');
-        this.messageNavigation.append(
-            this.immersivePreviousMessageButton,
             this.immersiveNextMessageButton,
             this.immersiveJumpToEndButton,
         );
@@ -569,9 +572,10 @@ export class VNRenderer {
         this.dialogue.append(this.dialogueBlock);
         // Overlay navigation belongs to the whole reader viewport, not the
         // sprite stage: split-screen fullscreen layouts must keep controls centred.
-        this.main.append(this.stage, this.dialogue, this.immersiveStatus, this.immersiveControls);
+        this.main.append(this.stage, this.dialogue, this.immersiveStatus);
 
         const footer = createElement('footer', 'cvn-footer');
+        this.firstMessageButton = makeButton('cvn-nav cvn-nav-message cvn-nav-first-message', '⏮', 'Go to the first message', () => this.onNavigate('first-message'));
         this.previousMessageButton = makeButton('cvn-nav cvn-nav-message', '⇤', 'Previous message', () => this.onNavigate('previous-message'));
         this.previousButton = makeButton('cvn-nav', '‹', 'Previous part', () => this.onNavigate('previous'));
         this.positionLabel = createElement('div', 'cvn-position-label', 'MESSAGE 1 · PART 1');
@@ -579,6 +583,7 @@ export class VNRenderer {
         this.nextMessageButton = makeButton('cvn-nav cvn-nav-message', '⇥', 'Next message', () => this.onNavigate('next-message'));
         this.jumpToEndButton = makeButton('cvn-nav cvn-nav-jump-end', '⇊', 'Jump to the latest message', () => this.onNavigate('latest'));
         footer.append(
+            this.firstMessageButton,
             this.previousMessageButton,
             this.previousButton,
             this.positionLabel,
@@ -1301,6 +1306,8 @@ export class VNRenderer {
         this.startStreaming(streamTarget, context, part, settings);
 
         this.previousButton.disabled = cursor === 0 && safePartCursor === 0;
+        this.firstMessageButton.disabled = cursor === 0 && safePartCursor === 0;
+        this.immersiveFirstMessageButton.disabled = this.firstMessageButton.disabled;
         this.previousMessageButton.disabled = cursor === 0;
         this.nextButton.disabled = cursor === timeline.length - 1 && safePartCursor === parts.length - 1;
         this.nextMessageButton.disabled = cursor === timeline.length - 1;
@@ -1324,6 +1331,8 @@ export class VNRenderer {
         this.dialogueText.textContent = 'There are no visible messages in this chat yet. Write a message below to begin.';
         this.castLayer.replaceChildren();
         this.previousButton.disabled = true;
+        if (this.firstMessageButton) this.firstMessageButton.disabled = true;
+        if (this.immersiveFirstMessageButton) this.immersiveFirstMessageButton.disabled = true;
         this.previousMessageButton.disabled = true;
         this.nextButton.disabled = true;
         this.nextMessageButton.disabled = true;

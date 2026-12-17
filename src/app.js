@@ -118,12 +118,11 @@ function makeSettingsMarkup() {
                         <label for="cvn-layout">Presentation</label>
                         <select id="cvn-layout" data-setting="layout">
                             <option value="conversation">Cast cards · active portrait + companion grid</option>
-                            <option value="chat">Chat</option>
+                            <option value="chat">Chat · transcript-style (active portrait + scrollable dialogue)</option>
                             <option value="stage">VN stage · layered character sprites</option>
                             <option value="nvl">NVL · translucent text over the scene</option>
                         </select>
                     </div>
-                    <p class="cvn-help cvn-layout-description" data-layout-help="chat">Chat · transcript-style: a large portrait of the active speaker beside a scrollable dialogue transcript, with other characters in a compact strip.</p>
                     <div class="cvn-control">
                         <label for="cvn-skin">Theme</label>
                         <select id="cvn-skin" data-setting="skin">
@@ -398,8 +397,6 @@ function syncSettingsControls(wrapper, settings) {
     for (const element of wrapper.querySelectorAll('[data-setting]')) {
         settingElementValue(element, settings[element.dataset.setting]);
     }
-    const chatHelp = wrapper.querySelector('[data-layout-help="chat"]');
-    if (chatHelp) chatHelp.hidden = settings.layout !== 'chat';
 }
 
 function presetStatus(wrapper, message) {
@@ -484,10 +481,6 @@ function appendSettingsPanel(context, controller) {
             else value = element.value;
             if ((element.type === 'number' || element.type === 'range') && !Number.isFinite(value)) value = settings[key];
             settings[key] = value;
-            if (key === 'layout') {
-                const chatHelp = wrapper.querySelector('[data-layout-help="chat"]');
-                if (chatHelp) chatHelp.hidden = value !== 'chat';
-            }
             // A direct edit is now a custom, unsaved appearance until saved under a name.
             if (PRESET_KEYS.includes(key)) settings.activePresetId = '';
             refreshAppearance(controller);
@@ -503,8 +496,6 @@ function appendSettingsPanel(context, controller) {
         element.addEventListener(element.type === 'range' ? 'input' : 'change', () => update(false));
         element.addEventListener('change', () => update(true));
     }
-    const initialChatHelp = wrapper.querySelector('[data-layout-help="chat"]');
-    if (initialChatHelp) initialChatHelp.hidden = settings.layout !== 'chat';
 
     const applyPresetById = id => {
         let presetData = BUILTIN_PRESETS[id];
@@ -736,9 +727,13 @@ export function initializeChronicleVN(getContextProvider) {
                 && this.cursor === this.timeline.length - 1
                 && this.renderer.scene?.cursor === (this.renderer.scene?.parts?.length ?? 0) - 1
                 && this.renderer.finishStreaming()) return;
-            if (action === 'previous' || action === 'previous-message' || action === 'latest') this.renderer.cancelStreaming();
+            if (action === 'first-message' || action === 'previous' || action === 'previous-message' || action === 'latest') this.renderer.cancelStreaming();
             const pages = this.renderer.scene?.parts ?? [];
             switch (action) {
+                case 'first-message':
+                    this.cursor = 0;
+                    this.partCursor = 0;
+                    break;
                 case 'previous':
                     if (this.partCursor > 0) this.partCursor--;
                     else if (this.cursor > 0) {
