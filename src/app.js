@@ -118,7 +118,7 @@ function makeSettingsMarkup() {
                         <label for="cvn-layout">Presentation</label>
                         <select id="cvn-layout" data-setting="layout">
                             <option value="conversation">Cast cards · active portrait + companion grid</option>
-                            <option value="chat">Transcript · large speaker portrait + reading pane</option>
+                            <option value="chat">Chat</option>
                             <option value="stage">VN stage · layered character sprites</option>
                             <option value="nvl">NVL · translucent text over the scene</option>
                         </select>
@@ -202,8 +202,8 @@ function makeSettingsMarkup() {
                             { value: 'bottom-right', label: 'Bottom right' },
                         ])}
                         ${makeSelect('cvn-user-portrait-placement', 'Layout behaviour', 'userPortraitPlacement', [
-                            { value: 'overlay', label: 'Overlay · floats above the scene' },
-                            { value: 'reserve', label: 'Reserve space · keep other sprites clear' },
+                            { value: 'reserve', label: 'Scene-aware · keep sprites and dialogue clear' },
+                            { value: 'overlay', label: 'Overlay · intentionally floats above the scene' },
                         ])}
                         ${makeRange('cvn-user-portrait-width', 'Portrait width', 'userPortraitWidth', 10, 45, 1, '%')}
                         ${makeRange('cvn-user-portrait-height', 'Portrait height', 'userPortraitHeight', 20, 85, 1, '%')}
@@ -212,7 +212,7 @@ function makeSettingsMarkup() {
                             { value: 'contain', label: 'Contain · show the whole image' },
                             { value: 'fill', label: 'Stretch · fill both dimensions' },
                         ])}
-                        <p class="cvn-help">The corner portrait is pinned to the selected corner in every layout. Overlay floats over the scene; Reserve space shifts the cast away from it. Width and height are independent so you can make a close-up or a narrow half-body portrait.</p>
+                        <p class="cvn-help">The corner portrait is pinned to the selected corner in every layout. Scene-aware is the default: the cast and dialogue reserve its footprint. Overlay is available when you intentionally want it to float above the scene. Width and height are independent so you can make a close-up or a narrow half-body portrait.</p>
                     </details>
                     ${makeSelect('cvn-missing-sprite-fallback', 'When no sprite or expression is available', 'missingSpriteFallback', [
                         { value: 'avatar', label: 'Use the character/persona portrait' },
@@ -502,7 +502,7 @@ function appendSettingsPanel(context, controller) {
         if (!presetData) presetData = settings.savedPresets?.[id];
         if (!presetData) return false;
         const rawValues = presetData.values && typeof presetData.values === 'object' ? presetData.values : presetData;
-        const validated = loadSettings({ extensionSettings: { chronicle_vn_reader: rawValues } });
+        const validated = loadSettings({ extensionSettings: { chronicle_vn_reader: { ...rawValues, userPortraitLayoutVersion: 1 } } });
         applyPresetValues(settings, { values: snapshotAppearance(validated) });
         settings.activePresetId = id;
         const presetNameInput = wrapper.querySelector('#cvn-preset-name');
@@ -594,7 +594,7 @@ function appendSettingsPanel(context, controller) {
             let id = baseId;
             let suffix = 2;
             while (settings.savedPresets[id] || BUILTIN_PRESETS[id]) id = `${baseId}-${suffix++}`;
-            const importedSettings = loadSettings({ extensionSettings: { chronicle_vn_reader: parsed.values } });
+            const importedSettings = loadSettings({ extensionSettings: { chronicle_vn_reader: { ...parsed.values, userPortraitLayoutVersion: 1 } } });
             const safeValues = {};
             for (const key of PRESET_KEYS) safeValues[key] = importedSettings[key];
             settings.savedPresets[id] = { name: safeName, values: safeValues, version: 1 };
@@ -723,7 +723,11 @@ export function initializeChronicleVN(getContextProvider) {
             // The first forward action during typewriter animation reveals the
             // rest of this page. A second action advances to the next page.
             if ((action === 'next' || action === 'next-message') && this.renderer.finishStreaming()) return;
-            if (action === 'previous' || action === 'previous-message') this.renderer.cancelStreaming();
+            if (action === 'latest'
+                && this.cursor === this.timeline.length - 1
+                && this.renderer.scene?.cursor === (this.renderer.scene?.parts?.length ?? 0) - 1
+                && this.renderer.finishStreaming()) return;
+            if (action === 'previous' || action === 'previous-message' || action === 'latest') this.renderer.cancelStreaming();
             const pages = this.renderer.scene?.parts ?? [];
             switch (action) {
                 case 'previous':
@@ -747,6 +751,11 @@ export function initializeChronicleVN(getContextProvider) {
                 case 'next-message':
                     this.cursor = Math.min(this.timeline.length - 1, this.cursor + 1);
                     this.partCursor = 0;
+                    break;
+                case 'latest':
+                    this.cursor = this.timeline.length - 1;
+                    // Resolve to the final page of the newest message.
+                    this.partCursor = Number.MAX_SAFE_INTEGER;
                     break;
                 default:
                     return;
@@ -842,15 +851,19 @@ export function initializeChronicleVN(getContextProvider) {
                 this.renderer.setFullscreen(false);
                 return;
             }
-            try {
-                if (root.requestFullscreen) {
-                    await root.requestFullscreen({ navigationUI: 'hide' });
+            if (typeof root.requestFullscreen === 'function') {
+                try {
+                    // Apply the immersive layout in the same user-gesture task
+                    // that requests fullscreen. This avoids a frame in which
+                    // the browser enters its top layer with embedded geometry.
+                    const request = root.requestFullscreen({ navigationUI: 'hide' });
                     this.isFullscreen = true;
                     this.renderer.setFullscreen(true, false);
+                    await request;
                     return;
+                } catch (error) {
+                    console.warn('[Chronicle VN] Browser fullscreen was unavailable; using the immersive fallback.', error);
                 }
-            } catch (error) {
-                console.warn('[Chronicle VN] Browser fullscreen was unavailable; using the immersive fallback.', error);
             }
             this.isFullscreen = true;
             this.renderer.setFullscreen(true, true);

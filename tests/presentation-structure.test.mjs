@@ -303,8 +303,8 @@ test('hotkey capture button is a compact Press control', () => {
     assert.match(css, /\.cvn-capture-hotkey\s*\{[^}]*width:\s*54px[^}]*min-width:\s*54px/s);
 });
 
-test('Transcript mode reserves a wide speaker rail and gives the active sprite the full rail height', () => {
-    assert.match(app, /Transcript · large speaker portrait \+ reading pane/);
+test('Chat mode retains its public name and reserves a wide speaker rail for the active sprite', () => {
+    assert.match(app, /<option value=\"chat\">Chat<\/option>/);
     assert.match(css, /data-layout="chat"\] \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(240px,\s*40%\)/s);
     assert.match(css, /data-layout="chat"\] \.cvn-active-actor-slot > \.cvn-actor \.cvn-actor-media\s*\{[^}]*height:\s*100%/s);
     assert.match(css, /data-layout="chat"\] \.cvn-active-actor-slot > \.cvn-actor \.cvn-actor-image\s*\{[^}]*object-fit:\s*var\(--cvn-sprite-fit/s);
@@ -316,4 +316,60 @@ test('fullscreen geometry is isolated per layout and uses a two-row viewport plu
     assert.match(css, /is-immersive\[data-layout="chat"\] > \.cvn-main\s*\{[^}]*grid-template-columns:\s*minmax\(320px,\s*40%\)/s);
     assert.match(css, /is-immersive\[data-layout="stage"\] \.cvn-main > \.cvn-dialogue/);
     assert.match(css, /is-immersive\[data-layout="nvl"\] \.cvn-main > \.cvn-dialogue/);
+});
+
+
+test('quick jump-to-end controls exist in both normal and immersive navigation', () => {
+    assert.match(renderer, /cvn-nav-jump-end/);
+    assert.match(renderer, /cvn-immersive-jump-end/);
+    assert.match(renderer, /onNavigate\('latest'\)/);
+    assert.match(renderer, /onNavigate\?\.\('latest'\)/);
+    assert.match(app, /case 'latest':[\s\S]*?this\.cursor = this\.timeline\.length - 1;[\s\S]*?Number\.MAX_SAFE_INTEGER/);
+    assert.match(renderer, /atLatestPart = cursor === timeline\.length - 1 && safePartCursor === parts\.length - 1/);
+});
+
+test('fixed persona reserve mode measures the card footprint and reserves both axes', () => {
+    assert.match(renderer, /updatePersonaReserveSpace\(settings = this\.lastAppearanceSettings\)/);
+    assert.match(renderer, /getBoundingClientRect\(\)/);
+    assert.match(renderer, /--cvn-user-portrait-reserve-width/);
+    assert.match(renderer, /--cvn-user-portrait-reserve-height/);
+    assert.match(css, /data-user-portrait-position="top-left"[^}]*padding-top:[^}]*padding-left:/s);
+    assert.match(css, /data-user-portrait-position="bottom-right"[^}]*padding-bottom:[^}]*padding-right:/s);
+    assert.match(css, /data-user-portrait-placement="reserve"[^}]*data-layout="stage"/s);
+    assert.match(css, /data-user-portrait-placement="reserve"[^}]*data-layout="nvl"/s);
+});
+
+test('fullscreen composer Send button cannot exceed its assigned grid column', () => {
+    assert.match(css, /#chronicle-vn-overlay\.is-immersive \.cvn-composer-row[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\) 72px/s);
+    assert.match(css, /#chronicle-vn-overlay\.is-immersive \.cvn-send,[\s\S]*?min-width:\s*0 !important/s);
+    assert.match(css, /max-width:\s*100% !important/);
+});
+
+
+test('immersive split layouts use explicit named grid areas and stack cleanly on narrow viewports', () => {
+    assert.match(css, /is-immersive\[data-layout=\"chat\"\] > \.cvn-main[\s\S]*?grid-template-areas:\s*\"scene dialogue\"/);
+    assert.match(css, /is-immersive\[data-layout=\"conversation\"\] > \.cvn-main[\s\S]*?grid-template-areas:\s*\"scene dialogue\"/);
+    assert.match(css, /grid-template-areas:\s*\"scene\" \"dialogue\"/);
+    assert.match(css, /:fullscreen\[data-layout=\"chat\"\] > \.cvn-main/);
+    assert.match(css, /:fullscreen\[data-layout=\"conversation\"\] > \.cvn-main/);
+});
+
+
+test('Jump to latest only finishes streaming when already on the final page', () => {
+    assert.match(app, /action === 'latest'[\s\S]*?this\.renderer\.scene\?\.cursor === \(this\.renderer\.scene\?\.parts\?\.length \?\? 0\) - 1[\s\S]*?this\.renderer\.finishStreaming\(\)/);
+    assert.match(app, /case 'latest':[\s\S]*?this\.cursor = this\.timeline\.length - 1;[\s\S]*?this\.partCursor = Number\.MAX_SAFE_INTEGER/);
+});
+
+
+test('appearance preset load paths preserve an explicit portrait overlay selection', () => {
+    assert.match(app, /chronicle_vn_reader:\s*\{ \.{3}rawValues, userPortraitLayoutVersion: 1 \}/);
+    assert.match(app, /chronicle_vn_reader:\s*\{ \.{3}parsed\.values, userPortraitLayoutVersion: 1 \}/);
+});
+
+
+test('fullscreen applies immersive geometry immediately after requesting the browser top layer', () => {
+    const fullscreen = app.match(/async toggleFullscreen\(\) \{[\s\S]*?\n        \},/)?.[0] ?? '';
+    assert.match(fullscreen, /const request = root\.requestFullscreen/);
+    assert.ok(fullscreen.indexOf('this.renderer.setFullscreen(true, false)') < fullscreen.indexOf('await request'));
+    assert.match(fullscreen, /this\.renderer\.setFullscreen\(true, true\)/);
 });

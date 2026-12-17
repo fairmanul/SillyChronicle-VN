@@ -159,7 +159,8 @@ test('loads typewriter, Blip and scene-tag defaults and clamps persisted values'
 test('validates fixed persona portrait placement, sizing and crop settings', () => {
     const defaults = loadSettings({ extensionSettings: {} });
     assert.equal(defaults.userPortraitPosition, 'top-right');
-    assert.equal(defaults.userPortraitPlacement, 'overlay');
+    assert.equal(defaults.userPortraitPlacement, 'reserve');
+    assert.equal(defaults.userPortraitLayoutVersion, 1);
     assert.equal(defaults.userPortraitWidth, 24);
     assert.equal(defaults.userPortraitHeight, 54);
     assert.equal(defaults.userPortraitFit, 'cover');
@@ -178,4 +179,21 @@ test('validates fixed persona portrait placement, sizing and crop settings', () 
     assert.equal(changed.userPortraitWidth, 45);
     assert.equal(changed.userPortraitHeight, 20);
     assert.equal(changed.userPortraitFit, 'cover');
+});
+
+
+test('migrates the legacy fixed-persona overlay default to scene-aware Reserve space once', () => {
+    const legacy = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        userPortraitMode: 'corner',
+        userPortraitPlacement: 'overlay',
+    } } });
+    assert.equal(legacy.userPortraitPlacement, 'reserve');
+    assert.equal(legacy.userPortraitLayoutVersion, 1);
+
+    const deliberateOverlay = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        userPortraitMode: 'corner',
+        userPortraitPlacement: 'overlay',
+        userPortraitLayoutVersion: 1,
+    } } });
+    assert.equal(deliberateOverlay.userPortraitPlacement, 'overlay');
 });

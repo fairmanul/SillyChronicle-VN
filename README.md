@@ -1,13 +1,21 @@
-# Chronicle VN Reader 1.14.0
+# Chronicle VN Reader 1.15.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.15.0: fullscreen isolation, persona reserve space and jump-to-end
+
+- Restored the public presentation name **Chat** while retaining the internal `chat` layout key.
+- Immersive fullscreen now uses explicit named grid areas for Chat and Cast Cards, and separate scene geometry for Stage and NVL. Narrow viewports use a deliberate stacked arrangement.
+- The fullscreen composer and Send button are constrained to the viewport and their own grid column, including narrow screens and safe-area padding.
+- Added one-action **Jump to latest message** navigation. It opens the final page of the newest navigable message, both in the ordinary footer and in immersive fullscreen.
+- Fixed persona portraits now use scene-aware **Reserve space** by default. Existing pre-1.15 overlay defaults migrate once; users can still explicitly choose Overlay. The cast and dialogue layout then leave the portrait's measured width and height unobstructed.
 
 ## 1.14.0: layout repair, cast deduplication and fixed persona portrait
 
 - Card portrait frames are clipped by the media viewport and no longer extend beyond the actor card when the sprite is scaled.
 - Hotkey capture is now a compact **Press** button beside the manual key field.
-- Fullscreen now has independent geometry for Cast Cards, Transcript, Stage and NVL. Cast Cards and Transcript use stable split panes; Stage and NVL retain their cinematic composition.
-- The former Chat layout is labelled **Transcript** and has a larger active-speaker rail with the sprite fitted to the full available height.
+- Fullscreen now has an independent named-grid layout contract for Chat, Cast Cards, Stage and NVL. Chat and Cast Cards use explicit split panes; Stage and NVL retain their cinematic composition.
+- The compact **Transcript** presentation (stored internally as `chat`) has a larger active-speaker rail with the sprite fitted to the full available height.
 - The visible cast is deduplicated by display name, with the active speaker taking priority over a same-name persona or character card.
 - Corner persona portraits are placed in their own floating layer. Choose one of four corners, overlay or reserve-space behaviour, independent width/height, and cover/contain/stretch fitting.
 
@@ -201,7 +209,7 @@ The palette settings are local to Chronicle. They do not modify the user's Silly
 ## Reader layouts
 
 - **Conversation**: a compact cast rail beside the dialogue area.
-- **Transcript**: a transcript panel with a large active-speaker portrait rail and a compact companion strip.
+- **Chat**: a transcript panel with a large active-speaker portrait rail and a compact companion strip.
 - **Stage**: character sprites layered over the scene, with dialogue below.
 - **NVL**: character sprites and scene remain visible behind a wide translucent text panel; panel width and opacity are configurable.
 - **Immersive fullscreen**: a separate toggle that expands the selected layout (Conversation, Chat, Stage or NVL) and retains the reader input bar and navigation controls.

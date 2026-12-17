@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.0
+- Restored the public presentation selector label to **Chat** while preserving the stable internal `chat` layout key.
+- Rebuilt immersive fullscreen around a two-row viewport shell and explicit per-layout geometry; Chat and Cast Cards remain split layouts, Stage remains theatrical, and NVL remains an overlaid transcript.
+- Constrained the fullscreen composer and Send button to the viewport width, including safe-area padding.
+- Added **Jump to latest message**, which jumps directly to the final page of the final navigable chat message in one action, with a matching fullscreen control.
+- Made fixed-persona **Reserve space** the scene-aware default. Existing pre-1.15 overlay defaults migrate once; users can still explicitly choose Overlay. The actual portrait footprint is reserved horizontally and vertically, while Stage/NVL dialogue panels shift away from it.
+
 ## 1.14.0
 
 - Fixed character-card portrait borders: the frame now belongs to the clipped media viewport rather than the transformed image, so sprite scaling cannot pull the border outside the card.

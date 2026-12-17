@@ -19,7 +19,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     showUserSprites: false,
     userPortraitMode: 'full', // full | corner
     userPortraitPosition: 'top-right', // top-left | top-right | bottom-left | bottom-right
-    userPortraitPlacement: 'overlay', // overlay | reserve
+    userPortraitPlacement: 'reserve', // reserve | overlay
+    userPortraitLayoutVersion: 1, // Migrates pre-1.15 corner portraits to scene-aware layout
     userPortraitWidth: 24,
     userPortraitHeight: 54,
     userPortraitFit: 'cover', // cover | contain | fill
@@ -182,7 +183,8 @@ export function resolveNavigationAction(settings, code) {
 
 export function loadSettings(context) {
     const stored = context?.extensionSettings?.[EXTENSION_KEY];
-    const merged = { ...DEFAULT_SETTINGS, ...(stored && typeof stored === 'object' ? stored : {}) };
+    const storedSettings = stored && typeof stored === 'object' ? stored : {};
+    const merged = { ...DEFAULT_SETTINGS, ...storedSettings };
 
     const layouts = ['conversation', 'stage', 'chat', 'nvl'];
     if (merged.layout === 'cards') merged.layout = 'conversation';
@@ -192,6 +194,11 @@ export function loadSettings(context) {
     merged.userPortraitMode = ['full', 'corner'].includes(merged.userPortraitMode) ? merged.userPortraitMode : DEFAULT_SETTINGS.userPortraitMode;
     merged.userPortraitPosition = ['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(merged.userPortraitPosition) ? merged.userPortraitPosition : DEFAULT_SETTINGS.userPortraitPosition;
     merged.userPortraitPlacement = ['overlay', 'reserve'].includes(merged.userPortraitPlacement) ? merged.userPortraitPlacement : DEFAULT_SETTINGS.userPortraitPlacement;
+    // Before 1.15, `overlay` was the default. Migrate that legacy default once
+    // to scene-aware spacing; users can still explicitly re-enable Overlay.
+    const portraitLayoutVersion = Number(storedSettings.userPortraitLayoutVersion) || 0;
+    if (portraitLayoutVersion < 1) merged.userPortraitPlacement = 'reserve';
+    merged.userPortraitLayoutVersion = 1;
     merged.userPortraitFit = ['cover', 'contain', 'fill'].includes(merged.userPortraitFit) ? merged.userPortraitFit : DEFAULT_SETTINGS.userPortraitFit;
     merged.spriteScaleOverrides = String(merged.spriteScaleOverrides ?? '').slice(0, 8000);
     merged.speakerBlipOverrides = String(merged.speakerBlipOverrides ?? '').slice(0, 8000);
@@ -199,7 +206,6 @@ export function loadSettings(context) {
     merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
     merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();
-    const storedSettings = stored && typeof stored === 'object' ? stored : {};
     if (!Object.hasOwn(storedSettings, 'missingSpriteFallback')) {
         merged.missingSpriteFallback = merged.showAvatarFallback ? 'avatar' : 'placeholder';
     }

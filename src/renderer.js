@@ -449,6 +449,7 @@ export class VNRenderer {
         this.scene = null;
         this.renderSequence = 0;
         this.resizeObserver = null;
+        this.layoutResizeObserver = null;
         this.backgroundObserver = null;
         this.backgroundHost = null;
         this.anchorHost = null;
@@ -522,11 +523,16 @@ export class VNRenderer {
             'cvn-immersive-message-nav cvn-immersive-next-message', '››', 'Next message',
             () => this.onNavigate?.('next-message'),
         );
+        this.immersiveJumpToEndButton = makeButton(
+            'cvn-immersive-message-nav cvn-immersive-jump-end', '⇊', 'Jump to the latest message',
+            () => this.onNavigate?.('latest'),
+        );
         this.immersiveControls.append(
             this.immersivePreviousButton,
             this.immersiveNextButton,
             this.immersivePreviousMessageButton,
             this.immersiveNextMessageButton,
+            this.immersiveJumpToEndButton,
         );
         this.immersiveStatus = createElement('div', 'cvn-immersive-status');
         this.immersivePartStatus = createElement('span', 'cvn-immersive-part-status', 'PART 1 / 1');
@@ -565,7 +571,15 @@ export class VNRenderer {
         this.positionLabel = createElement('div', 'cvn-position-label', 'MESSAGE 1 · PART 1');
         this.nextButton = makeButton('cvn-nav', '›', 'Next part', () => this.onNavigate('next'));
         this.nextMessageButton = makeButton('cvn-nav cvn-nav-message', '⇥', 'Next message', () => this.onNavigate('next-message'));
-        footer.append(this.previousMessageButton, this.previousButton, this.positionLabel, this.nextButton, this.nextMessageButton);
+        this.jumpToEndButton = makeButton('cvn-nav cvn-nav-jump-end', '⇊', 'Jump to the latest message', () => this.onNavigate('latest'));
+        footer.append(
+            this.previousMessageButton,
+            this.previousButton,
+            this.positionLabel,
+            this.nextButton,
+            this.nextMessageButton,
+            this.jumpToEndButton,
+        );
 
         const composer = createElement('form', 'cvn-composer');
         composer.addEventListener('submit', event => {
@@ -602,6 +616,13 @@ export class VNRenderer {
         composer.append(this.quickRepliesDockElement, this.composerRow);
 
         this.root.append(header, this.main, footer, composer);
+        if (typeof ResizeObserver !== 'undefined') {
+            this.layoutResizeObserver = new ResizeObserver(() => {
+                this.updatePersonaReserveSpace(this.lastAppearanceSettings);
+            });
+            this.layoutResizeObserver.observe(this.root);
+            this.layoutResizeObserver.observe(this.castLayer);
+        }
         // Keep the reader inside #chat for selectors such as `#chat .mes_text`,
         // but anchor it to #chat's measured viewport rectangle with position:fixed.
         // Never repurpose #chat as a flex/positioning container.
@@ -709,6 +730,7 @@ export class VNRenderer {
         this.syncSillyTavernBackground();
         this.root.hidden = false;
         this.updateAnchor();
+        this.updatePersonaReserveSpace(this.lastAppearanceSettings);
         try { this.input?.focus({ preventScroll: true }); } catch { this.input?.focus(); }
         return true;
     }
@@ -727,6 +749,18 @@ export class VNRenderer {
             document.body.classList.remove('chronicle-vn-browser-fullscreen');
             this.updateAnchor();
         }
+    }
+
+    updatePersonaReserveSpace(settings = this.lastAppearanceSettings) {
+        if (!this.root || !this.castLayer || !settings) return;
+        const widthPercent = Math.max(10, Math.min(45, Number(settings.userPortraitWidth) || 24));
+        const heightPercent = Math.max(20, Math.min(85, Number(settings.userPortraitHeight) || 54));
+        const rect = this.castLayer.getBoundingClientRect();
+        const portraitWidth = Math.min(rect.width * widthPercent / 100, 360);
+        const portraitHeight = Math.min(rect.height * heightPercent / 100, 640);
+        const gap = Math.max(12, Math.min(28, Math.round(Math.min(rect.width, rect.height) * 0.025)));
+        this.root.style.setProperty('--cvn-user-portrait-reserve-width', `${Math.ceil(portraitWidth + gap)}px`);
+        this.root.style.setProperty('--cvn-user-portrait-reserve-height', `${Math.ceil(portraitHeight + gap)}px`);
     }
 
     applyAppearance(settings) {
@@ -765,6 +799,7 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-user-portrait-width', `${settings.userPortraitWidth ?? 24}%`);
         this.root.style.setProperty('--cvn-user-portrait-height', `${settings.userPortraitHeight ?? 54}%`);
         this.root.style.setProperty('--cvn-user-portrait-fit', settings.userPortraitFit || 'cover');
+        this.updatePersonaReserveSpace(settings);
         this.root.style.setProperty('--cvn-sprite-fit', settings.spriteFit || 'contain');
         this.root.style.setProperty('--cvn-sprite-anchor', settings.spriteAnchor || 'bottom');
         this.root.dataset.spriteFit = settings.spriteFit || 'contain';
@@ -930,6 +965,7 @@ export class VNRenderer {
         if (activeSlot.childElementCount) this.castLayer.append(activeSlot);
         if (companionGrid.childElementCount) this.castLayer.append(companionGrid);
         refreshCastEmptyState();
+        this.updatePersonaReserveSpace(settings);
         this.lastStageSpeakerId = stageSpeakerId;
     }
 
@@ -1264,6 +1300,9 @@ export class VNRenderer {
         this.immersiveNextButton.disabled = this.nextButton.disabled;
         this.immersivePreviousMessageButton.disabled = this.previousMessageButton.disabled;
         this.immersiveNextMessageButton.disabled = this.nextMessageButton.disabled;
+        const atLatestPart = cursor === timeline.length - 1 && safePartCursor === parts.length - 1;
+        this.jumpToEndButton.disabled = atLatestPart;
+        this.immersiveJumpToEndButton.disabled = atLatestPart;
     }
 
     renderEmpty() {
@@ -1284,6 +1323,8 @@ export class VNRenderer {
         if (this.immersiveNextButton) this.immersiveNextButton.disabled = true;
         if (this.immersivePreviousMessageButton) this.immersivePreviousMessageButton.disabled = true;
         if (this.immersiveNextMessageButton) this.immersiveNextMessageButton.disabled = true;
+        if (this.jumpToEndButton) this.jumpToEndButton.disabled = true;
+        if (this.immersiveJumpToEndButton) this.immersiveJumpToEndButton.disabled = true;
     }
 
     unmount() {
@@ -1303,6 +1344,8 @@ export class VNRenderer {
         this.lastPartSfxToken = '';
         this.quickReplyDock?.restore();
         this.quickReplyDock = null;
+        this.layoutResizeObserver?.disconnect();
+        this.layoutResizeObserver = null;
         this.resizeObserver?.disconnect();
         this.resizeObserver = null;
         this.backgroundObserver?.disconnect();
