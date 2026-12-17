@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.11.0 - fallback visibility, fullscreen layouts and navigation controls
+
+- Added a three-way missing-sprite fallback preference: use the character-card portrait, show an initials placeholder, or hide actors without a sprite. Existing settings migrate from the previous `showAvatarFallback` boolean.
+- Fixed the initials placeholder visibility state: the reader now enforces the native `[hidden]` attribute inside its scoped UI, preventing component display rules from showing hidden placeholders over loaded sprites. The placeholder stays hidden while a sprite/portrait loads, and the error handler remains active through expression failure and a subsequent portrait failure.
+- Kept initials placeholders and actor captions available in fullscreen Conversation and Chat card layouts, while retaining the clean, label-free fullscreen Stage presentation.
+- Corrected empty-cast state detection to use the filtered visible cast, so the `none` fallback mode cannot leave an empty cast container active.
+- Preserved the selected presentation layout in fullscreen: Conversation and Chat remain split/card layouts, Stage remains a theatrical scene, and NVL remains a full-scene transcript.
+- Added explicit previous/next message controls in fullscreen alongside previous/next part controls, with boundary-aware disabled states.
+- Added configurable keyboard navigation using physical `KeyboardEvent.code` values for previous/next part and previous/next message. Any binding may be left blank to disable it; only configured bindings are intercepted before SillyTavern's swipe handlers.
+- Hardened image viewports and per-layout `object-fit` handling for mixed portrait, landscape and square sprite assets. `contain` remains the lossless default, `cover` crops, and `fill` stretches.
+- Expanded README and changelog documentation for fallback modes, keyboard bindings, fullscreen layout behavior, aspect-ratio handling and expected stage/card behavior. Added `docs/ARCHITECTURE.md` with module boundaries, core invariants and a release regression checklist.
+- Added regression tests for settings migration, hidden-placeholder precedence, fullscreen fallback visibility, navigation bindings, whole-message controls and selected-layout preservation.
+
 ## 1.10.0 - fullscreen overflow, sprite aspect ratios and full-message NVL
 
 - Bounded fullscreen dialogue panels to the available stage height; long content now scrolls inside the text pane instead of expanding beyond the viewport. The rule also covers large tables and preformatted blocks.

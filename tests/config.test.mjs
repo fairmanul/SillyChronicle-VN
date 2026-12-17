@@ -66,3 +66,45 @@ test('sprite aspect controls default safely and reject unsupported values', asyn
     assert.equal(corrected.spriteFit, 'contain');
     assert.equal(corrected.spriteAnchor, 'bottom');
 });
+
+test('configurable navigation keys use physical KeyboardEvent.code values and allow blank bindings', async () => {
+    const { normalizeNavigationCode, resolveNavigationAction } = await import('../src/config.js');
+    const settings = loadSettings({ extensionSettings: {} });
+    assert.equal(settings.previousPartKey, 'ArrowLeft');
+    assert.equal(settings.nextPartKey, 'ArrowRight');
+    assert.equal(settings.previousMessageKey, 'PageUp');
+    assert.equal(settings.nextMessageKey, 'PageDown');
+    assert.equal(resolveNavigationAction(settings, 'ArrowLeft'), 'previous');
+    assert.equal(resolveNavigationAction(settings, 'PageDown'), 'next-message');
+    assert.equal(normalizeNavigationCode('KeyA'), 'KeyA');
+    assert.equal(normalizeNavigationCode(''), '');
+    assert.equal(normalizeNavigationCode('NotAKeyboardCode'), '');
+    assert.equal(resolveNavigationAction({ ...settings, previousPartKey: '' }, 'ArrowLeft'), '');
+});
+
+test('navigation bindings persist empty strings instead of restoring default arrow keys', () => {
+    const settings = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        previousPartKey: '', nextPartKey: 'KeyD', previousMessageKey: '', nextMessageKey: 'PageDown',
+    } } });
+    assert.equal(settings.previousPartKey, '');
+    assert.equal(settings.nextPartKey, 'KeyD');
+    assert.equal(settings.previousMessageKey, '');
+    assert.equal(settings.nextMessageKey, 'PageDown');
+});
+
+test('migrates the legacy avatar fallback checkbox to the new three-way setting', () => {
+    const legacyAvatar = loadSettings({ extensionSettings: { [EXTENSION_KEY]: { showAvatarFallback: true } } });
+    const legacyPlaceholder = loadSettings({ extensionSettings: { [EXTENSION_KEY]: { showAvatarFallback: false } } });
+    assert.equal(legacyAvatar.missingSpriteFallback, 'avatar');
+    assert.equal(legacyPlaceholder.missingSpriteFallback, 'placeholder');
+});
+
+test('missing sprite fallback accepts avatar, placeholder and none modes', () => {
+    const avatar = loadSettings({ extensionSettings: { [EXTENSION_KEY]: { missingSpriteFallback: 'avatar' } } });
+    const placeholder = loadSettings({ extensionSettings: { [EXTENSION_KEY]: { missingSpriteFallback: 'placeholder' } } });
+    const none = loadSettings({ extensionSettings: { [EXTENSION_KEY]: { missingSpriteFallback: 'none' } } });
+    assert.equal(avatar.missingSpriteFallback, 'avatar');
+    assert.equal(placeholder.missingSpriteFallback, 'placeholder');
+    assert.equal(none.missingSpriteFallback, 'none');
+    assert.equal(loadSettings({ extensionSettings: { [EXTENSION_KEY]: { missingSpriteFallback: 'bogus' } } }).missingSpriteFallback, 'avatar');
+});

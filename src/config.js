@@ -8,12 +8,17 @@ export const DEFAULT_SETTINGS = Object.freeze({
     savedPresets: {},
     quickRepliesExpanded: true,
     keyboardNavigation: true,
+    previousPartKey: 'ArrowLeft',
+    nextPartKey: 'ArrowRight',
+    previousMessageKey: 'PageUp',
+    nextMessageKey: 'PageDown',
     useSTFormatting: true,
     showHeader: true,
     showCompanions: true,
     showCharacterSprites: true,
     showUserSprites: false,
-    showAvatarFallback: true,
+    showAvatarFallback: true, // Legacy compatibility; missingSpriteFallback is authoritative when present.
+    missingSpriteFallback: 'avatar', // avatar | placeholder | none
     fallbackToAnySprite: true,
     defaultExpression: 'neutral',
     userSpriteFolder: '', // Empty means the current persona name, without a suffix.
@@ -132,6 +137,26 @@ const clamp = (value, min, max, fallback) => {
     return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
 };
 
+const VALID_NAVIGATION_CODES = /^(?:Arrow(?:Left|Right|Up|Down)|PageUp|PageDown|Home|End|Space|Key[A-Z]|Digit[0-9]|Numpad(?:[0-9]|Add|Subtract|Multiply|Divide|Decimal)|BracketLeft|BracketRight|Comma|Period|Slash|Semicolon|Quote|Backslash|Minus|Equal|Backquote|F(?:[1-9]|1[0-2]))$/;
+
+/** KeyboardEvent.code values only. Empty strings intentionally disable a binding. */
+export function normalizeNavigationCode(value) {
+    const code = String(value ?? '').trim();
+    return !code || VALID_NAVIGATION_CODES.test(code) ? code : '';
+}
+
+export function resolveNavigationAction(settings, code) {
+    const bindings = [
+        ['previousMessageKey', 'previous-message'],
+        ['nextMessageKey', 'next-message'],
+        ['previousPartKey', 'previous'],
+        ['nextPartKey', 'next'],
+    ];
+    const key = String(code ?? '');
+    if (!key) return '';
+    return bindings.find(([setting]) => normalizeNavigationCode(settings?.[setting]) === key)?.[1] || '';
+}
+
 export function loadSettings(context) {
     const stored = context?.extensionSettings?.[EXTENSION_KEY];
     const merged = { ...DEFAULT_SETTINGS, ...(stored && typeof stored === 'object' ? stored : {}) };
@@ -144,6 +169,17 @@ export function loadSettings(context) {
     merged.savedPresets = merged.savedPresets && typeof merged.savedPresets === 'object' && !Array.isArray(merged.savedPresets) ? merged.savedPresets : {};
     merged.activePresetId = typeof merged.activePresetId === 'string' ? merged.activePresetId.slice(0, 80) : DEFAULT_SETTINGS.activePresetId;
     merged.defaultExpression = String(merged.defaultExpression || 'neutral').trim().toLowerCase();
+    const storedSettings = stored && typeof stored === 'object' ? stored : {};
+    if (!Object.hasOwn(storedSettings, 'missingSpriteFallback')) {
+        merged.missingSpriteFallback = merged.showAvatarFallback ? 'avatar' : 'placeholder';
+    }
+    merged.missingSpriteFallback = ['avatar', 'placeholder', 'none'].includes(merged.missingSpriteFallback)
+        ? merged.missingSpriteFallback
+        : DEFAULT_SETTINGS.missingSpriteFallback;
+    merged.showAvatarFallback = merged.missingSpriteFallback === 'avatar';
+    for (const key of ['previousPartKey', 'nextPartKey', 'previousMessageKey', 'nextMessageKey']) {
+        merged[key] = normalizeNavigationCode(merged[key]);
+    }
     merged.worldTintColor = /^#[0-9a-f]{6}$/i.test(String(merged.worldTintColor)) ? String(merged.worldTintColor) : DEFAULT_SETTINGS.worldTintColor;
     merged.characterTintColor = /^#[0-9a-f]{6}$/i.test(String(merged.characterTintColor)) ? String(merged.characterTintColor) : DEFAULT_SETTINGS.characterTintColor;
     merged.letterboxColor = /^#[0-9a-f]{6}$/i.test(String(merged.letterboxColor)) ? String(merged.letterboxColor) : DEFAULT_SETTINGS.letterboxColor;

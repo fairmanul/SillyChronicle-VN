@@ -216,8 +216,11 @@ function makeActorCard(speaker) {
     image.alt = `${speaker.name} sprite`;
     image.decoding = 'async';
     image.loading = 'eager';
+    image.hidden = true;
     const tint = createElement('div', 'cvn-actor-tint');
+    tint.hidden = true;
     const placeholder = createElement('div', 'cvn-actor-placeholder', initials(speaker.name));
+    placeholder.hidden = false;
     const label = createElement('figcaption', 'cvn-actor-label', speaker.name);
     media.append(image, tint, placeholder);
     card.append(media, label);
@@ -475,12 +478,25 @@ export class VNRenderer {
             'cvn-immersive-nav cvn-immersive-next', '›', 'Next dialogue part',
             () => this.onNavigate?.('next'),
         );
-        this.immersiveControls.append(this.immersivePreviousButton, this.immersiveNextButton);
+        this.immersivePreviousMessageButton = makeButton(
+            'cvn-immersive-message-nav cvn-immersive-prev-message', '‹‹', 'Previous message',
+            () => this.onNavigate?.('previous-message'),
+        );
+        this.immersiveNextMessageButton = makeButton(
+            'cvn-immersive-message-nav cvn-immersive-next-message', '››', 'Next message',
+            () => this.onNavigate?.('next-message'),
+        );
+        this.immersiveControls.append(
+            this.immersivePreviousButton,
+            this.immersiveNextButton,
+            this.immersivePreviousMessageButton,
+            this.immersiveNextMessageButton,
+        );
         this.immersiveStatus = createElement('div', 'cvn-immersive-status');
         this.immersivePartStatus = createElement('span', 'cvn-immersive-part-status', 'PART 1 / 1');
         this.immersiveMessageStatus = createElement('span', 'cvn-immersive-message-status', 'MESSAGE 1 / 1');
         this.immersiveStatus.append(this.immersivePartStatus, this.immersiveMessageStatus);
-        this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom, this.immersiveStatus, this.immersiveControls);
+        this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom);
 
         this.dialogue = createElement('section', 'cvn-dialogue mes');
         this.dialogue.setAttribute('is_user', 'false');
@@ -499,7 +515,9 @@ export class VNRenderer {
         this.dialogueText.setAttribute('aria-live', 'polite');
         this.dialogueBlock.append(this.dialogueTopline, this.dialogueText);
         this.dialogue.append(this.dialogueBlock);
-        this.main.append(this.stage, this.dialogue);
+        // Overlay navigation belongs to the whole reader viewport, not the
+        // sprite stage: split-screen fullscreen layouts must keep controls centred.
+        this.main.append(this.stage, this.dialogue, this.immersiveStatus, this.immersiveControls);
 
         const footer = createElement('footer', 'cvn-footer');
         this.previousMessageButton = makeButton('cvn-nav cvn-nav-message', '⇤', 'Previous message', () => this.onNavigate('previous-message'));
@@ -646,7 +664,7 @@ export class VNRenderer {
 
     setFullscreen(active, fallback = false) {
         if (!this.root?.isConnected) return;
-        // Fullscreen is always an immersive stage, independent of embedded layout.
+        // Fullscreen is an immersive viewport that preserves the selected presentation layout.
         this.root.classList.toggle('is-immersive', Boolean(active));
         this.root.classList.toggle('cvn-fallback-fullscreen', Boolean(active && fallback));
         document.body.classList.toggle('chronicle-vn-browser-fullscreen', Boolean(active && fallback));
@@ -755,17 +773,27 @@ export class VNRenderer {
         }));
         if (sequence !== this.renderSequence) return;
 
+        const fallbackMode = settings.missingSpriteFallback
+            || (settings.showAvatarFallback ? 'avatar' : 'placeholder');
+        // In `none` mode, an actor without an actual image is omitted rather
+        // than rendered as an initials tile. The narrator never reaches this cast.
+        const visibleActors = castWithSprites.filter(actor => actor.sprite?.path || fallbackMode !== 'none');
+
         this.castLayer.replaceChildren();
         this.actorNodes.clear();
         const activeSlot = createElement('div', 'cvn-active-actor-slot');
         const companionGrid = createElement('div', 'cvn-companion-grid');
-        const hasActive = castWithSprites.some(actor => actor.isActive);
-        this.castLayer.dataset.castCount = String(castWithSprites.length);
+        const hasActive = visibleActors.some(actor => actor.isActive);
+        this.castLayer.dataset.castCount = String(visibleActors.length);
         this.castLayer.dataset.hasActive = String(hasActive);
-        const companionCount = castWithSprites.filter(actor => !actor.isActive).length;
+        const companionCount = visibleActors.filter(actor => !actor.isActive).length;
         this.castLayer.dataset.companionCount = String(companionCount);
         companionGrid.dataset.count = String(companionCount);
-        for (const actor of castWithSprites) {
+        const refreshCastEmptyState = () => {
+            const hasVisibleCard = [...this.actorNodes.values()].some(nodes => !nodes.card.hidden);
+            this.castLayer.classList.toggle('is-empty', !hasVisibleCard);
+        };
+        for (const actor of visibleActors) {
             const nodes = makeActorCard(actor.speaker);
             nodes.card.classList.toggle('is-speaking', actor.isActive);
             nodes.card.classList.toggle('is-companion', !actor.isActive);
@@ -777,23 +805,50 @@ export class VNRenderer {
             nodes.card.classList.toggle('has-jump', actor.isActive && settings.spriteJump);
             nodes.card.classList.toggle('has-breathing', !actor.isActive && settings.idleBreathing);
 
+            const showPlaceholder = (force = false) => {
+                const shouldShowPlaceholder = force || fallbackMode === 'placeholder' || fallbackMode === 'avatar';
+                nodes.tint.hidden = true;
+                nodes.image.hidden = true;
+                nodes.placeholder.hidden = !shouldShowPlaceholder;
+                nodes.card.classList.toggle('is-placeholder-only', shouldShowPlaceholder);
+                nodes.card.hidden = fallbackMode === 'none' && !force;
+                refreshCastEmptyState();
+            };
+
             if (actor.sprite?.path) {
+                // Do not flash the initials tile while the sprite/card image is
+                // loading. The selected fallback is shown only after an error.
+                nodes.placeholder.hidden = true;
+                nodes.image.hidden = true;
                 const spriteUrl = `url(${JSON.stringify(String(actor.sprite.path))})`;
                 nodes.tint.style.maskImage = spriteUrl;
                 nodes.tint.style.webkitMaskImage = spriteUrl;
-                nodes.image.src = actor.sprite.path;
-                nodes.image.alt = `${actor.speaker.name} ${actor.sprite.expression || 'portrait'}`;
+                let attemptedAvatarFallback = actor.sprite.source === 'avatar';
+                nodes.image.addEventListener('load', () => {
+                    if (!nodes.image.naturalWidth || !nodes.image.naturalHeight) return;
+                    nodes.image.hidden = false;
+                    nodes.placeholder.hidden = true;
+                    nodes.card.hidden = false;
+                    nodes.card.classList.remove('is-placeholder-only');
+                    nodes.tint.hidden = settings.characterTintOpacity <= 0;
+                    refreshCastEmptyState();
+                });
                 nodes.image.addEventListener('error', () => {
-                    nodes.tint.hidden = true;
-                    nodes.image.hidden = true;
-                    nodes.placeholder.hidden = false;
-                }, { once: true });
-                nodes.placeholder.hidden = true;
+                    // If the expression file disappears between API lookup and
+                    // browser load, try the card portrait once. Keep the handler
+                    // active so a failed portrait can still reach the placeholder.
+                    if (!attemptedAvatarFallback && fallbackMode === 'avatar' && actor.speaker.avatarFallback) {
+                        attemptedAvatarFallback = true;
+                        nodes.card.classList.add('is-card-portrait');
+                        nodes.image.alt = `${actor.speaker.name} portrait`;
+                        nodes.image.src = actor.speaker.avatarFallback;
+                        return;
+                    }
+                    showPlaceholder(fallbackMode !== 'none');
+                });
+                nodes.image.src = actor.sprite.path;
             } else {
-                nodes.tint.hidden = true;
-                nodes.image.hidden = true;
-                nodes.placeholder.hidden = false;
-                nodes.card.classList.add('is-placeholder-only');
+                showPlaceholder(false);
             }
 
             (actor.isActive ? activeSlot : companionGrid).append(nodes.card);
@@ -801,7 +856,7 @@ export class VNRenderer {
         }
         if (activeSlot.childElementCount) this.castLayer.append(activeSlot);
         if (companionGrid.childElementCount) this.castLayer.append(companionGrid);
-        this.castLayer.classList.toggle('is-empty', castWithSprites.length === 0);
+        refreshCastEmptyState();
         this.lastStageSpeakerId = stageSpeakerId;
     }
 
@@ -1012,6 +1067,8 @@ export class VNRenderer {
         this.nextMessageButton.disabled = cursor === timeline.length - 1;
         this.immersivePreviousButton.disabled = this.previousButton.disabled;
         this.immersiveNextButton.disabled = this.nextButton.disabled;
+        this.immersivePreviousMessageButton.disabled = this.previousMessageButton.disabled;
+        this.immersiveNextMessageButton.disabled = this.nextMessageButton.disabled;
     }
 
     renderEmpty() {
@@ -1030,6 +1087,8 @@ export class VNRenderer {
         this.nextMessageButton.disabled = true;
         if (this.immersivePreviousButton) this.immersivePreviousButton.disabled = true;
         if (this.immersiveNextButton) this.immersiveNextButton.disabled = true;
+        if (this.immersivePreviousMessageButton) this.immersivePreviousMessageButton.disabled = true;
+        if (this.immersiveNextMessageButton) this.immersiveNextMessageButton.disabled = true;
     }
 
     unmount() {

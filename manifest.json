@@ -7,7 +7,7 @@
   "js": "index.js",
   "css": "style.css",
   "author": "Chronicle VN Reader",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "minimum_client_version": "1.19.1",
   "auto_update": false,
   "hooks": {

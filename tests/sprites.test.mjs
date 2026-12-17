@@ -246,3 +246,31 @@ test('shows Seraphina emotion-0 as the any-sprite fallback when no expression ma
         globalThis.fetch = originalFetch;
     }
 });
+
+test('missingSpriteFallback placeholder mode leaves sprite selection to the renderer', async () => {
+    await withSpriteFiles([], async repository => {
+        const result = await repository.resolveSpeakerSprite(actor, { expressionName: 'neutral' }, {
+            ...settings, missingSpriteFallback: 'placeholder', showAvatarFallback: false,
+        });
+        assert.equal(result, null);
+    });
+});
+
+test('missingSpriteFallback none mode does not resolve the card portrait', async () => {
+    await withSpriteFiles([], async repository => {
+        const result = await repository.resolveSpeakerSprite(actor, { expressionName: 'neutral' }, {
+            ...settings, missingSpriteFallback: 'none', showAvatarFallback: false,
+        });
+        assert.equal(result, null);
+    });
+});
+
+test('missingSpriteFallback avatar mode still resolves the Tavern card portrait', async () => {
+    await withSpriteFiles([], async repository => {
+        const result = await repository.resolveSpeakerSprite(actor, { expressionName: 'neutral' }, {
+            ...settings, missingSpriteFallback: 'avatar', showAvatarFallback: true,
+        });
+        assert.equal(result.path, actor.avatarFallback);
+        assert.equal(result.source, 'avatar');
+    });
+});

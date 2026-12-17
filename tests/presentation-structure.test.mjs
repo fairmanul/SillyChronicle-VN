@@ -164,3 +164,86 @@ test('NVL accumulates all revealed parts of one message inside one full-scene tr
     assert.match(renderer, /transcript\.append\(entry\)/);
     assert.match(renderer, /this\.dialogueText\.replaceChildren\(transcript\)/);
 });
+
+test('a real sprite or card portrait loads without flashing initials and can fall back after both image requests fail', () => {
+    assert.match(renderer, /nodes\.placeholder\.hidden = true;\s*nodes\.image\.hidden = true;/);
+    assert.match(renderer, /nodes\.image\.addEventListener\('load', \s*\(\) =>/);
+    assert.match(renderer, /nodes\.image\.addEventListener\('error', \s*\(\) =>/);
+    assert.doesNotMatch(renderer.match(/nodes\.image\.addEventListener\('error',[\s\S]{0,900}?\);/)?.[0] ?? '', /once:\s*true/);
+    assert.match(renderer, /showPlaceholder\(fallbackMode !== 'none'\)/);
+});
+
+test('native hidden attributes reliably suppress the default actor initials placeholder', () => {
+    assert.match(css, /#chronicle-vn-overlay \[hidden\]\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/);
+    assert.match(renderer, /image\.hidden = true/);
+    assert.match(renderer, /placeholder\.hidden = false/);
+    assert.match(renderer, /nodes\.placeholder\.hidden = true/);
+});
+
+test('fullscreen card layouts preserve configured placeholder and actor captions while Stage hides them', () => {
+    assert.match(css, /is-immersive\[data-layout="conversation"\] \.cvn-actor-placeholder:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid\s*!important/s);
+    assert.match(css, /is-immersive\[data-layout="chat"\] \.cvn-actor-placeholder:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid\s*!important/s);
+    assert.match(css, /is-immersive \.cvn-actor-placeholder[^}]*display:\s*none\s*!important/s);
+    assert.match(css, /is-immersive\[data-layout="conversation"\] \.cvn-actor-label:not\(\[hidden\]\)/);
+    assert.match(css, /is-immersive\[data-layout="chat"\] \.cvn-actor-label:not\(\[hidden\]\)/);
+});
+
+test('cast empty state is recalculated after an image fails and the none fallback hides the actor', () => {
+    assert.match(renderer, /const refreshCastEmptyState = \(\) =>/);
+    assert.match(renderer, /nodes\.card\.hidden = fallbackMode === 'none' && !force/);
+    assert.match(renderer, /this\.castLayer\.classList\.toggle\('is-empty', !hasVisibleCard\)/);
+    assert.match(renderer, /showPlaceholder\(fallbackMode !== 'none'\)/);
+});
+
+test('missing sprite fallback is configurable between card portrait, initials placeholder and hide', () => {
+    assert.match(config, /missingSpriteFallback:\s*'avatar'/);
+    assert.match(config, /\['avatar', 'placeholder', 'none'\]/);
+    assert.match(app, /When no sprite or expression is available/);
+    assert.match(app, /Use the character-card portrait/);
+    assert.match(app, /Use the initials placeholder/);
+    assert.match(app, /Hide the actor without a sprite/);
+    assert.match(renderer, /const fallbackMode = settings\.missingSpriteFallback/);
+});
+
+test('fullscreen toggle preserves the selected reader layout instead of forcing Stage', () => {
+    const fullscreenMethod = renderer.match(/setFullscreen\(active, fallback = false\) \{[\s\S]*?\n    \}/)?.[0] ?? '';
+    assert.match(fullscreenMethod, /classList\.toggle\('is-immersive', Boolean\(active\)\)/);
+    assert.doesNotMatch(fullscreenMethod, /dataset\.layout\s*=|layout\s*=\s*'stage'/);
+    assert.match(renderer, /this\.root\.dataset\.layout = settings\.layout/);
+    assert.match(css, /data-layout="stage"\] \.cvn-stage \{[^}]*position:\s*absolute/s);
+    assert.match(css, /data-layout="nvl"\] \.cvn-dialogue \{[^}]*color-mix/s);
+});
+
+test('fullscreen keeps the selected Conversation and Chat presentation layouts', () => {
+    assert.match(css, /\.is-immersive\[data-layout="conversation"\] \.cvn-main\s*\{[^}]*display:\s*grid\s*!important/s);
+    assert.match(css, /\.is-immersive\[data-layout="conversation"\] \.cvn-dialogue\s*\{[^}]*position:\s*relative\s*!important/s);
+    assert.match(css, /\.is-immersive\[data-layout="chat"\] \.cvn-main\s*\{[^}]*display:\s*grid\s*!important/s);
+    assert.match(css, /\.is-immersive\[data-layout="chat"\] \.cvn-dialogue\s*\{[^}]*grid-column:\s*2/s);
+    assert.match(css, /\.is-immersive\[data-layout="nvl"\] \.cvn-dialogue/);
+    assert.match(css, /\.is-immersive \.cvn-stage\s*\{[^}]*position:\s*absolute/s);
+});
+
+test('fullscreen offers both part navigation and explicit whole-message navigation', () => {
+    assert.match(renderer, /cvn-immersive-prev-message/);
+    assert.match(renderer, /cvn-immersive-next-message/);
+    assert.match(renderer, /onNavigate\?\.\('previous-message'\)/);
+    assert.match(renderer, /onNavigate\?\.\('next-message'\)/);
+    assert.match(renderer, /immersivePreviousMessageButton\.disabled = this\.previousMessageButton\.disabled/);
+    assert.match(renderer, /immersiveNextMessageButton\.disabled = this\.nextMessageButton\.disabled/);
+    assert.match(css, /\.cvn-immersive-message-nav\s*\{/);
+});
+
+test('keyboard navigation is configurable, uses event.code, and can be disabled without intercepting ST swipes', () => {
+    assert.match(config, /previousPartKey:\s*'ArrowLeft'/);
+    assert.match(config, /nextPartKey:\s*'ArrowRight'/);
+    assert.match(config, /export function resolveNavigationAction/);
+    assert.match(app, /resolveNavigationAction\(settings, event\.code\)/);
+    assert.match(app, /document\.addEventListener\('keydown', onKeyDown, true\)/);
+    assert.match(app, /document\.removeEventListener\('keydown', onKeyDown, true\)/);
+    assert.match(app, /Leave a field empty to disable that shortcut/);
+});
+
+test('fullscreen navigation overlays the entire main viewport rather than only the sprite stage', () => {
+    assert.match(renderer, /this\.main\.append\(this\.stage, this\.dialogue, this\.immersiveStatus, this\.immersiveControls\)/);
+    assert.doesNotMatch(renderer, /this\.stage\.append\([^;]*immersiveStatus/s);
+});

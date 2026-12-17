@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings } from './config.js';
+import { loadSettings, saveSettings, normalizeNavigationCode, resolveNavigationAction } from './config.js';
 import { SpriteRepository } from './sprites.js';
 import { buildTimeline, VNRenderer } from './renderer.js';
 import { BUILTIN_PRESETS, PRESET_KEYS, applyPresetValues, listPresetEntries, snapshotAppearance } from './presets.js';
@@ -153,7 +153,13 @@ function makeSettingsMarkup() {
                     <p class="cvn-help">Only paired single asterisks such as *What if I...?* are treated as internal thoughts. Ordinary italic formatting is not reclassified. Thoughts can remain inline with the character, appear on a separate page with the same character and sprite, become Narrator, or be hidden. Double asterisks remain bold formatting.</p>
                     <p class="cvn-help">Quote-aware mode: only text inside paired quotation marks is character dialogue. Unquoted descriptions become Narrator parts, even when they appear before or after a quote in the same paragraph. For example: She smiles. “Stay close.” Then she turns away. These become three separate parts. The Speaker option keeps all text under the character; Hide omits unquoted descriptions.</p>
                     ${makeCheckbox('cvn-keyboard-navigation', 'Enable keyboard navigation', 'keyboardNavigation')}
-                    <p class="cvn-help">Enter sends; Shift+Enter inserts a new line. Left/Right changes parts. Escape exits fullscreen or closes the reader.</p>
+                    <div class="cvn-navigation-key-grid">
+                        ${makeText('cvn-key-prev-part', 'Previous part key', 'previousPartKey', 'ArrowLeft · blank disables')}
+                        ${makeText('cvn-key-next-part', 'Next part key', 'nextPartKey', 'ArrowRight · blank disables')}
+                        ${makeText('cvn-key-prev-message', 'Previous message key', 'previousMessageKey', 'PageUp · blank disables')}
+                        ${makeText('cvn-key-next-message', 'Next message key', 'nextMessageKey', 'PageDown · blank disables')}
+                    </div>
+                    <p class="cvn-help">Use physical key codes such as <code>KeyA</code>, <code>KeyD</code>, <code>PageUp</code> or <code>ArrowRight</code>. Leave a field empty to disable that shortcut. Bindings should be unique. Escape closes the reader or exits fullscreen; Enter sends and Shift+Enter inserts a line.</p>
                 </details>
 
                 <details open class="cvn-settings-section">
@@ -161,7 +167,11 @@ function makeSettingsMarkup() {
                     ${makeCheckbox('cvn-show-character-sprites', 'Show character sprites', 'showCharacterSprites')}
                     ${makeCheckbox('cvn-show-companions', 'Keep other group members visible', 'showCompanions')}
                     ${makeCheckbox('cvn-show-user-sprites', 'Show my persona sprite beside the scene', 'showUserSprites')}
-                    ${makeCheckbox('cvn-show-avatar-fallback', 'Use character-card portrait if sprite folder is missing', 'showAvatarFallback')}
+                    ${makeSelect('cvn-missing-sprite-fallback', 'When no sprite or expression is available', 'missingSpriteFallback', [
+                        { value: 'avatar', label: 'Use the character-card portrait' },
+                        { value: 'placeholder', label: 'Use the initials placeholder' },
+                        { value: 'none', label: 'Hide the actor without a sprite' },
+                    ])}
                     ${makeCheckbox('cvn-fallback-any-sprite', 'Use any available sprite when the expression is missing', 'fallbackToAnySprite')}
                     ${makeCheckbox('cvn-auto-hide-sprites', 'Auto-hide inactive cast members', 'autoHideSprites')}
                     ${makeText('cvn-default-expression', 'Default expression', 'defaultExpression', 'neutral')}
@@ -368,6 +378,7 @@ function appendSettingsPanel(context, controller) {
             let value;
             if (element.type === 'checkbox') value = element.checked;
             else if (element.type === 'number' || element.type === 'range') value = Number.parseInt(element.value, 10);
+            else if (['previousPartKey', 'nextPartKey', 'previousMessageKey', 'nextMessageKey'].includes(key)) value = normalizeNavigationCode(element.value);
             else value = element.value;
             if ((element.type === 'number' || element.type === 'range') && !Number.isFinite(value)) value = settings[key];
             settings[key] = value;
@@ -855,18 +866,19 @@ export function initializeChronicleVN(getContextProvider) {
             event.preventDefault();
             event.stopPropagation();
             controller.close();
-        } else if (settings.keyboardNavigation && event.key === 'ArrowLeft') {
-            event.preventDefault();
-            event.stopPropagation();
-            controller.navigate('previous');
-        } else if (settings.keyboardNavigation && (event.key === 'ArrowRight' || event.key === ' ')) {
-            event.preventDefault();
-            event.stopPropagation();
-            controller.navigate('next');
+        } else if (settings.keyboardNavigation && !event.repeat) {
+            const action = resolveNavigationAction(settings, event.code);
+            if (action) {
+                event.preventDefault();
+                event.stopPropagation();
+                controller.navigate(action);
+            }
         }
     };
-    document.addEventListener('keydown', onKeyDown);
-    controller.cleanupCallbacks.push(() => document.removeEventListener('keydown', onKeyDown));
+    // Capture only configured navigation keys before SillyTavern's swipe handlers;
+    // blank bindings remain completely untouched and continue to reach ST.
+    document.addEventListener('keydown', onKeyDown, true);
+    controller.cleanupCallbacks.push(() => document.removeEventListener('keydown', onKeyDown, true));
 
     updateOpenButton();
     refreshAppearance(controller);

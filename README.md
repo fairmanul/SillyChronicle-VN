@@ -1,6 +1,53 @@
-# Chronicle VN Reader 1.10.0
+# Chronicle VN Reader 1.11.0
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## Core layout and navigation update (1.11.0)
+
+### Missing-sprite fallback
+
+The **When no sprite or expression is available** setting has three choices:
+
+- **Character-card portrait**: use the character card avatar when no usable expression sprite exists. If that portrait also fails to load, show the initials placeholder as a last-resort fallback.
+- **Initials placeholder**: show a styled initials tile when neither a sprite nor a usable card portrait is available.
+- **Hide actor**: omit the actor from the visual cast when no usable sprite exists.
+
+Existing installations that used the former `showAvatarFallback` checkbox are migrated automatically: enabled becomes `Character-card portrait`; disabled becomes `Initials placeholder`. The initials tile is hidden while a sprite/portrait image loads, and appears only when image resolution fails and that fallback is selected. Narrator is never treated as a visual actor. Fullscreen Stage intentionally hides initials tiles and redundant cast captions for a clean composition. Fullscreen Conversation and Chat retain the card labels and the selected fallback because those layouts are card-based.
+
+### Fullscreen keeps the selected layout
+
+Fullscreen is independent from the reader layout; it no longer silently converts every layout into Stage. The selected layout is retained:
+
+- **Conversation**: active portrait and companion cards on the left, dialogue panel on the right (stacked on narrow viewports).
+- **Chat**: active portrait/companion strip beside the transcript.
+- **Stage**: character sprites layered over the scene with the dialogue panel below.
+- **NVL**: the scene remains visible behind a wide translucent transcript panel.
+
+Fullscreen includes four on-screen navigation actions: previous part, next part, previous message, and next message. The message buttons navigate between stored chat messages; part buttons navigate within the current message.
+
+### Keyboard navigation
+
+Keyboard shortcuts use physical `KeyboardEvent.code` values. The defaults are:
+
+| Action | Default | Example alternatives |
+|---|---|---|
+| Previous part | `ArrowLeft` | `KeyA`, `BracketLeft` |
+| Next part | `ArrowRight` | `KeyD`, `BracketRight` |
+| Previous message | `PageUp` | `KeyW`, `Home` |
+| Next message | `PageDown` | `KeyS`, `End` |
+
+Leave any field empty to disable that binding. The four bindings should be unique. Chronicle intercepts only a configured binding, only when the reader is active and the focus is not in an input/editor; blank bindings are not intercepted and remain available to SillyTavern swipe navigation. Escape retains its reader-close/fullscreen-exit behavior.
+
+### Mixed sprite aspect ratios
+
+The **Sprite aspect-ratio handling** setting applies to all reader layouts and fullscreen variants:
+
+- `Contain` displays the complete sprite and preserves its intrinsic aspect ratio. This is the recommended choice for character art with transparent margins.
+- `Cover` fills the sprite viewport but crops image edges when the viewport and image proportions differ.
+- `Stretch` fills the viewport by distorting the image to its dimensions.
+
+Every actor receives a bounded image viewport. Portrait, landscape and square files can coexist in the same scene; they are fitted independently into their own viewport. The vertical anchor setting (`Bottom`, `Center`, `Top`) controls alignment inside the viewport. `Contain + Bottom` is generally the best option for full-body character sprites.
+
 
 ## 1.10.0: fullscreen sizing, sprite ratios and NVL transcript
 
@@ -56,7 +103,7 @@ A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. 
 4. Reload SillyTavern. In Extensions, enable **Chronicle VN Reader**.
 5. Open **Extensions → Chronicle VN Reader** and select **Open Reader**.
 
-The extension uses the `activate` and `disable` lifecycle hooks, plus the `APP_INITIALIZED` event from SillyTavern 1.19.1. `APP_READY` is used only as a retry if initialization fails on a custom build. No server plugin or Extras installation is required.
+The extension uses SillyTavern 1.19.1 lifecycle hooks and waits for the application UI before mounting its panel. It retries on `APP_READY` if a custom build has not exposed the UI host yet. No server plugin or Extras installation is required. Maintainer notes and module boundaries are documented in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Appearance and presets
 
@@ -76,7 +123,7 @@ The palette settings are local to Chronicle. They do not modify the user's Silly
 - **Chat**: a transcript-like dialogue panel with a sprite column.
 - **Stage**: character sprites layered over the scene, with dialogue below.
 - **NVL**: character sprites and scene remain visible behind a wide translucent text panel; panel width and opacity are configurable.
-- **Immersive fullscreen**: a separate toggle that expands the stage and hides reader chrome while retaining the reader input bar.
+- **Immersive fullscreen**: a separate toggle that expands the selected layout (Conversation, Chat, Stage or NVL) and retains the reader input bar and navigation controls.
 
 ## Internal thoughts
 
