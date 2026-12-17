@@ -1,4 +1,14 @@
-# Chronicle VN Reader 1.19.0
+# Chronicle VN Reader 1.19.1
+
+A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.19.1: parser and renderer reliability fixes
+
+- Preserve authored paragraph, div, blockquote and heading elements through speaker parsing, including their attributes and CSS hooks.
+- Keep speaker fragments valid when a shared HTML wrapper contains multiple speaker sections; retain stylesheet preambles with the first labelled section.
+- Keep CSS metadata separate from dialogue classification so a `<style>` block alone cannot disable quote-aware narration splitting.
+- Clear the previous scene, cast, SFX state and background override when no visible presentation parts remain.
+- Reject unsupported or duplicate manually entered navigation keys and normalize duplicates in saved/imported settings.
 
 ## 1.19.0: story HTML components, sprite markers and ignored speakers
 
@@ -8,8 +18,6 @@ The **Ignore speakers by name** setting accepts one name per line (commas and se
 
 The sprite marker `<img="name_emotion-0">` resolves `name_` against the speaker of the current parsed section. Existing forms such as `<img="{{char}}_emotion-0">`, `<img="{{user}}_emotion-0">` and `<img="Yar_emotion-0">` remain supported.
 
-
-A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
 
 ## 1.18.0: technical markup and tracker filtering
 
@@ -124,9 +132,9 @@ We are expected.
 
 Chronicle's part SFX and typewriter Blip are self-contained. They do not invoke undocumented `Extension-Audio` or `Extension-Blip` playback APIs. Dynamic Audio/Extension-Audio can continue to manage background music and ambient layers; avoid assigning the same one-shot cue in both extensions if you do not want duplicate playback. Extension-Blip still handles native SillyTavern chat messages, while Chronicle renders temporary reader pages. When its saved `voiceMap` is visible in SillyTavern's extension settings, Chronicle reuses compatible profile values, but it synthesizes its own short Blip sound and does not load Blip's audio files. Blip's native message sounds may still overlap with Chronicle part SFX depending on its trigger configuration.
 
-### Technical markup filtering (1.18.0–1.19.0)
+### Technical markup filtering (1.18.0–1.19.1)
 
-The reader can ignore fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, active utility elements (`script`, `iframe`, `object`, `embed` and tracking templates), hidden elements, 1×1 tracking pixels and common analytics/beacon widgets before splitting content into VN parts. In 1.19.0, authored `<style>` blocks and complete custom HTML visual components are preserved by default, including YANOOC-style nested cards and CSS background-image panels. CSS is not turned into dialogue pages. Extra ignore terms can be entered as comma- or newline-separated values and are matched against HTML classes, IDs, data attributes and resource URLs. Filtering is presentation-only and never modifies the original chat history. The **HTML, CSS and tracker handling** section controls preservation and filtering.
+The reader can ignore fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, active utility elements (`script`, `iframe`, `object`, `embed` and tracking templates), hidden elements, 1×1 tracking pixels and common analytics/beacon widgets before splitting content into VN parts. Since 1.19.0, authored `<style>` blocks and complete custom HTML visual components are preserved by default, including YANOOC-style nested cards and CSS background-image panels. In 1.19.1, that markup is retained through speaker parsing as well, with balanced wrappers for composite multi-speaker messages. CSS is not turned into dialogue pages. Extra ignore terms can be entered as comma- or newline-separated values and are matched against HTML classes, IDs, data attributes and resource URLs. Filtering is presentation-only and never modifies the original chat history. The **HTML, CSS and tracker handling** section controls preservation and filtering.
 
 ## Core layout and navigation update (1.11.0)
 

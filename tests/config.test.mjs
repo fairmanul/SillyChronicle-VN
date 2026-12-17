@@ -204,3 +204,22 @@ test('normalizes the ignored speaker-name list as a bounded string', () => {
     assert.equal(settings.ignoredSpeakerNames, 'Sola\nUnknown NPC');
     assert.equal(settings.preserveStoryHtmlElements, true);
 });
+
+test('normalizes duplicate persisted navigation bindings and identifies manual conflicts', async () => {
+    const { findNavigationBindingConflict, resolveNavigationAction } = await import('../src/config.js');
+    const settings = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        previousMessageKey: 'KeyA',
+        nextMessageKey: 'KeyA',
+        previousPartKey: 'KeyB',
+        nextPartKey: 'KeyB',
+    } } });
+    assert.equal(settings.previousMessageKey, 'KeyA');
+    assert.equal(settings.nextMessageKey, '');
+    assert.equal(settings.previousPartKey, 'KeyB');
+    assert.equal(settings.nextPartKey, '');
+    assert.equal(resolveNavigationAction(settings, 'KeyA'), 'previous-message');
+    assert.equal(resolveNavigationAction(settings, 'KeyB'), 'previous');
+    assert.equal(findNavigationBindingConflict(settings, 'KeyA', 'previousMessageKey'), '');
+    assert.equal(findNavigationBindingConflict(settings, 'KeyA', 'nextPartKey'), 'previousMessageKey');
+    assert.equal(findNavigationBindingConflict(settings, 'KeyC', 'nextPartKey'), '');
+});

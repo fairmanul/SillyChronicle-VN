@@ -7,6 +7,15 @@
 - Added an ignored-speaker list with case-insensitive exact name matching. It can suppress native group-chat entries and named sections in composite messages, including occasional speakers that are not registered group members.
 - Added regression tests for YANOOC-style wrappers, CSS component rendering, image marker aliases and ignored speakers.
 
+## 1.19.1 - parser and renderer reliability fixes
+
+- Preserved paragraph, div, blockquote and heading elements through speaker parsing instead of flattening their tags; speaker boundaries inside shared wrappers now produce balanced per-speaker fragments.
+- Kept standalone stylesheet preambles attached to the first labelled speaker section and prevented CSS text containing HTML-like strings from corrupting wrapper tracking.
+- Prevented stylesheet-only metadata from bypassing quote-aware dialogue/narration splitting, while retaining cloned CSS on each resulting page fragment.
+- Cleared stale scene, cast, audio and background state when the selected message produces no visible parts.
+- Enforced unique navigation bindings for manual edits and migrated/imported settings; invalid or conflicting manual values are rejected with an inline explanation.
+- Expanded the regression suite to 237 passing tests, including full parser-pipeline HTML preservation and empty-state behavior.
+
 # Changelog
 
 ## 1.18.0: technical markup and tracker filtering

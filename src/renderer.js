@@ -84,9 +84,22 @@ function isAuthoredVisualDiv(node) {
     return classes.length > 0 && classes.some(className => !STANDARD_ST_DIV_CLASSES.has(className));
 }
 
-function containsAuthoredVisualComponent(fragment) {
-    if (fragment?.querySelector?.('style, [data-cvn-atomic], [data-cvn-visual]')) return true;
+export function containsAuthoredVisualComponent(fragment) {
+    // A stylesheet is metadata for the formatted content, not a visual card by
+    // itself. Treat only an actual authored wrapper/marker as atomic; otherwise
+    // an unrelated <style> block would disable quote-aware narration splitting.
+    if (fragment?.querySelector?.('[data-cvn-atomic], [data-cvn-visual]')) return true;
     return [...(fragment?.querySelectorAll?.('div') ?? [])].some(isAuthoredVisualDiv);
+}
+
+export function appendStyleBlocksToPieces(pieces, styleBlocks) {
+    if (!styleBlocks?.length) return pieces;
+    for (const piece of pieces ?? []) {
+        for (const style of styleBlocks) {
+            piece.fragment?.append?.(style.cloneNode(true));
+        }
+    }
+    return pieces;
 }
 
 function escapeText(text) {
@@ -459,6 +472,7 @@ export function splitCharacterFragment(fragment, speaker, settings = {}) {
     if (speaker?.kind !== 'character') {
         return [{ kind: speaker?.kind || 'narrator', fragment, text: getRenderableTextContent(fragment) }];
     }
+    const styleBlocks = [...(fragment.querySelectorAll?.('style') ?? [])].map(node => node.cloneNode(true));
     // Regex-generated HTML cards are already complete visual units. Splitting
     // their nested rows or quoted cells would destroy the authored layout.
     if (containsAuthoredVisualComponent(fragment)) {
@@ -496,7 +510,11 @@ export function splitCharacterFragment(fragment, speaker, settings = {}) {
             pieces.push({ kind, text: emphasis.text, fragment: emphasis.fragment });
         }
     }
-    return pieces.filter(piece => getRenderableTextContent(piece.fragment).trim() || piece.fragment.querySelector?.(HAS_VISIBLE_NON_TEXT_CONTENT));
+    const visiblePieces = pieces.filter(piece => getRenderableTextContent(piece.fragment).trim() || piece.fragment.querySelector?.(HAS_VISIBLE_NON_TEXT_CONTENT));
+    // Range cloning slices text-bearing nodes and intentionally ignores style
+    // nodes. Reattach cloned stylesheet metadata to every surviving page so CSS
+    // remains active after quote/narration/thought splitting.
+    return appendStyleBlocksToPieces(visiblePieces, styleBlocks);
 }
 
 export class VNRenderer {
@@ -1297,7 +1315,7 @@ export class VNRenderer {
         this.applyAppearance(settings);
 
         if (!item) {
-            this.renderEmpty();
+            this.renderEmpty(settings);
             return;
         }
 
@@ -1305,7 +1323,7 @@ export class VNRenderer {
         const parts = await this.buildPages(context, item, settings);
         if (sequence !== this.renderSequence) return;
         if (!parts.length) {
-            this.renderEmpty();
+            this.renderEmpty(settings);
             return;
         }
 
@@ -1385,15 +1403,36 @@ export class VNRenderer {
         this.immersiveJumpToEndButton.disabled = atLatestPart;
     }
 
-    renderEmpty() {
+    renderEmpty(settings = this.lastAppearanceSettings) {
+        // Empty presentation is a real state transition, not merely a visual
+        // placeholder. Clear the previous scene so controller refresh/navigation
+        // cannot continue operating on stale pages after a filtered message.
+        this.cancelStreaming();
+        this.scene = null;
+        this.lastStageSpeakerId = null;
+        this.actorNodes.clear();
+        this.activeSceneBackground = null;
+        this.lastPartSfxToken = '';
+        if (this.partSfxAudio) {
+            this.partSfxAudio.pause();
+            try { this.partSfxAudio.currentTime = 0; } catch { /* Ignore media state errors. */ }
+        }
+        this.syncSillyTavernBackground(settings);
+
         this.partCounter.textContent = 'PART 0 / 0';
         this.messageCounter.textContent = 'MESSAGE 0 / 0';
         this.immersivePartStatus.textContent = 'PART 0 / 0';
         this.immersiveMessageStatus.textContent = 'MESSAGE 0 / 0';
         this.positionLabel.textContent = 'NO MESSAGES';
         this.speakerName.textContent = 'The chronicle is empty';
+        this.speakerNameBlock.hidden = true;
         this.partLabel.textContent = 'NO PART';
         this.dialogueText.textContent = 'There are no visible messages in this chat yet. Write a message below to begin.';
+        delete this.dialogueText.dataset.nvlTranscript;
+        this.dialogue?.removeAttribute('data-speaker');
+        this.dialogue?.removeAttribute('data-name');
+        this.dialogue?.removeAttribute('data-part-kind');
+        this.main?.classList.remove('is-narration');
         this.castLayer.replaceChildren();
         this.previousButton.disabled = true;
         if (this.firstMessageButton) this.firstMessageButton.disabled = true;

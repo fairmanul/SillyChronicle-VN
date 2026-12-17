@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings, normalizeNavigationCode, resolveNavigationAction } from './config.js';
+import { loadSettings, saveSettings, normalizeNavigationCode, findNavigationBindingConflict, resolveNavigationAction } from './config.js';
 import { SpriteRepository } from './sprites.js';
 import { buildTimeline, VNRenderer } from './renderer.js';
 import { BUILTIN_PRESETS, PRESET_KEYS, applyPresetValues, listPresetEntries, snapshotAppearance } from './presets.js';
@@ -490,8 +490,26 @@ function appendSettingsPanel(context, controller) {
             let value;
             if (element.type === 'checkbox') value = element.checked;
             else if (element.type === 'number' || element.type === 'range') value = Number.parseInt(element.value, 10);
-            else if (['previousPartKey', 'nextPartKey', 'previousMessageKey', 'nextMessageKey'].includes(key)) value = normalizeNavigationCode(element.value);
-            else value = element.value;
+            else if (['previousPartKey', 'nextPartKey', 'previousMessageKey', 'nextMessageKey'].includes(key)) {
+                const rawCode = String(element.value ?? '').trim();
+                value = normalizeNavigationCode(rawCode);
+                const status = element.closest('.cvn-hotkey-control')?.querySelector('.cvn-hotkey-status');
+                if (rawCode && !value) {
+                    element.value = settings[key] || '';
+                    if (status) status.textContent = 'Unsupported physical key code. Use a supported value such as KeyA or ArrowRight.';
+                    return;
+                }
+                const conflictingKey = findNavigationBindingConflict(settings, value, key);
+                if (conflictingKey) {
+                    element.value = settings[key] || '';
+                    const conflictingLabel = wrapper.querySelector(`[data-setting="${conflictingKey}"]`)
+                        ?.closest('.cvn-hotkey-control')?.querySelector('label')?.textContent || conflictingKey;
+                    if (status) status.textContent = `${value} is already assigned to ${conflictingLabel}. Choose another key.`;
+                    return;
+                }
+                element.value = value;
+                if (status) status.textContent = value ? `Saved: ${value}` : 'Shortcut disabled.';
+            } else value = element.value;
             if ((element.type === 'number' || element.type === 'range') && !Number.isFinite(value)) value = settings[key];
             settings[key] = value;
             // A direct edit is now a custom, unsaved appearance until saved under a name.
@@ -729,7 +747,7 @@ export function initializeChronicleVN(getContextProvider) {
             }
             this.partCursor = Math.max(0, this.partCursor);
             await this.renderer.render({ timeline: this.timeline, cursor: this.cursor, partCursor: this.partCursor, settings: this.settings });
-            if (this.renderer.scene) this.partCursor = this.renderer.scene.cursor;
+            this.partCursor = this.renderer.scene ? this.renderer.scene.cursor : 0;
         },
         async navigate(action) {
             if (!this.timeline.length) return;
@@ -778,7 +796,7 @@ export function initializeChronicleVN(getContextProvider) {
                     return;
             }
             await this.renderer.render({ timeline: this.timeline, cursor: this.cursor, partCursor: this.partCursor, settings: this.settings });
-            if (this.renderer.scene) this.partCursor = this.renderer.scene.cursor;
+            this.partCursor = this.renderer.scene ? this.renderer.scene.cursor : 0;
         },
         async open() {
             if (this.active) return true;

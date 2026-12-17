@@ -43,7 +43,9 @@ This document describes the extension's runtime boundaries and the invariants th
 
 - `stripMarkupNoise()` runs before speaker parsing and again after SillyTavern's formatter, before VN pagination.
 - Fenced HTML/CSS/JavaScript/XML, standalone CSS rules, utility tags, hidden/tracker elements and user-defined ignore terms are independently configurable.
-- Preserve ordinary semantic story markup, including paragraphs, emphasis, links and images. Do not remove arbitrary `<div>` or `<span>` content unless a hidden/tracker rule or user-defined token matches it.
+- Preserve ordinary semantic story markup, including paragraphs, emphasis, links, images and authored `<div>` components. Do not remove arbitrary `<div>` or `<span>` content unless a hidden/tracker rule or user-defined token matches it.
+- Speaker parsing may insert line boundaries after block elements, but must retain the original tags and attributes. When a speaker boundary occurs inside a shared wrapper, close and reopen the wrapper so each derived speaker fragment is valid HTML.
+- A stylesheet is presentation metadata, not proof that the surrounding dialogue is an atomic visual card. Keep CSS preambles with the first labelled section, preserve stylesheet clones when quote-aware range splitting creates new fragments, and do not parse HTML-like strings inside `<style>` as markup.
 - Filtering operates on temporary strings/HTML only. Never assign the filtered result back to `context.chat` or a message object.
 
 ### Chat history is never rewritten
@@ -85,9 +87,10 @@ Every actor image lives in a bounded `.cvn-actor-media` viewport. `spriteFit` co
 - Bindings use physical `KeyboardEvent.code` strings.
 - An empty string disables that action.
 - Intercept only configured bindings, only while the reader is active, and never while an input/contenteditable is focused.
-- The four actions are previous/next part and previous/next message. Keep their bindings unique in the settings UI/documentation.
-- The settings UI offers key capture and retains manual `KeyboardEvent.code` entry; the recorder must ignore modifier-only keydown events and allow Escape cancellation.
+- The four actions are previous/next part and previous/next message. Keep their bindings unique in the settings UI/documentation and normalize duplicate persisted/imported bindings deterministically.
+- The settings UI offers key capture and retains manual `KeyboardEvent.code` entry; manual edits and recorded keys must reject conflicts, and the recorder must ignore modifier-only keydown events and allow Escape cancellation.
 - Register the listener in capture phase so configured navigation can precede SillyTavern swipe handlers; always remove it during deactivation.
+- When a message has no visible presentation parts, clear the previous scene, cast nodes, audio cue and scene-background override before accepting navigation.
 
 ### Expressions, streaming and part audio
 

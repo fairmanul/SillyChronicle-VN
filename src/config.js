@@ -177,6 +177,35 @@ export function normalizeNavigationCode(value) {
     return !code || VALID_NAVIGATION_CODES.test(code) ? code : '';
 }
 
+export const NAVIGATION_SETTING_KEYS = Object.freeze([
+    'previousMessageKey',
+    'nextMessageKey',
+    'previousPartKey',
+    'nextPartKey',
+]);
+
+export function findNavigationBindingConflict(settings, code, exceptKey = '') {
+    const key = normalizeNavigationCode(code);
+    if (!key) return '';
+    return NAVIGATION_SETTING_KEYS.find(setting => setting !== exceptKey
+        && normalizeNavigationCode(settings?.[setting]) === key) || '';
+}
+
+/** Keep persisted/imported bindings unique, retaining the first configured action. */
+export function normalizeNavigationBindings(settings) {
+    const seen = new Set();
+    for (const setting of NAVIGATION_SETTING_KEYS) {
+        const code = normalizeNavigationCode(settings?.[setting]);
+        if (!code || seen.has(code)) {
+            settings[setting] = '';
+            continue;
+        }
+        settings[setting] = code;
+        seen.add(code);
+    }
+    return settings;
+}
+
 export function resolveNavigationAction(settings, code) {
     const bindings = [
         ['previousMessageKey', 'previous-message'],
@@ -223,9 +252,7 @@ export function loadSettings(context) {
         ? merged.missingSpriteFallback
         : DEFAULT_SETTINGS.missingSpriteFallback;
     merged.showAvatarFallback = merged.missingSpriteFallback === 'avatar';
-    for (const key of ['previousPartKey', 'nextPartKey', 'previousMessageKey', 'nextMessageKey']) {
-        merged[key] = normalizeNavigationCode(merged[key]);
-    }
+    normalizeNavigationBindings(merged);
     merged.worldTintColor = /^#[0-9a-f]{6}$/i.test(String(merged.worldTintColor)) ? String(merged.worldTintColor) : DEFAULT_SETTINGS.worldTintColor;
     merged.characterTintColor = /^#[0-9a-f]{6}$/i.test(String(merged.characterTintColor)) ? String(merged.characterTintColor) : DEFAULT_SETTINGS.characterTintColor;
     merged.letterboxColor = /^#[0-9a-f]{6}$/i.test(String(merged.letterboxColor)) ? String(merged.letterboxColor) : DEFAULT_SETTINGS.letterboxColor;

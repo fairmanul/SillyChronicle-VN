@@ -236,3 +236,44 @@ test('settings expose enabled markup filters by default and normalize custom ter
     assert.equal(settings.ignoreStandaloneCssBlocks, true);
     assert.equal(settings.ignoredMarkupTokens, ' pixel, custom ');
 });
+
+test('buildPresentationParts preserves complete authored HTML components and background-only panels', () => {
+    const message = {
+        mes: [
+            'Yar:',
+            '<div class="yanooc-wrap">',
+            '  <div class="yanooc-row">',
+            '    <div class="yanooc-avatar" style="background-image:url(\'/characters/Sola.png\')"></div>',
+            '    <div class="yanooc-row-text">“Stay here.”</div>',
+            '  </div>',
+            '</div>',
+            '<div class="img-static-simple" style="background-image:url(\'/characters/Sola/scene.png\')" tabindex="0"></div>',
+            '<style>.yanooc-wrap { border: 1px solid red; }</style>',
+        ].join('\n'),
+        name: 'Yar',
+        is_user: false,
+    };
+    const parts = buildPresentationParts(message, 0, yar, cast, { ...DEFAULT_SETTINGS });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.name, 'Yar');
+    assert.match(parts[0].text, /class="yanooc-wrap"/);
+    assert.match(parts[0].text, /class="yanooc-avatar"/);
+    assert.match(parts[0].text, /background-image:url\('\/characters\/Sola\.png'\)/);
+    assert.match(parts[0].text, /class="img-static-simple"/);
+    assert.match(parts[0].text, /scene\.png/);
+    assert.match(parts[0].text, /<style>[\s\S]*yanooc-wrap[\s\S]*<\/style>/i);
+});
+
+test('keeps a stylesheet preamble with the first labelled speaker section', () => {
+    const message = {
+        mes: '<style>.scene-card::after { content: \"</div><div>\"; }</style>\nYar:\n<div class="scene-card">The gate is open.</div>',
+        name: 'Yar',
+        is_user: false,
+    };
+    const parts = buildPresentationParts(message, 0, yar, cast, { ...DEFAULT_SETTINGS });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.name, 'Yar');
+    assert.match(parts[0].text, /content: \"<\/div><div>\";/);
+    assert.match(parts[0].text, /<style>[\s\S]*scene-card[\s\S]*<\/style>/i);
+    assert.match(parts[0].text, /<div class="scene-card">The gate is open\.<\/div>/);
+});

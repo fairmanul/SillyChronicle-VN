@@ -74,11 +74,81 @@ function parseExpression(value) {
     };
 }
 
+const RAW_TEXT_HTML_TAGS = new Set(['script', 'style', 'textarea', 'title']);
+
 function normalizeBlockMarkup(source) {
-    return String(source ?? '')
-        .replace(/<br\s*\/?\s*>/gi, '\n')
-        .replace(/<\/(?:p|div|blockquote|h[1-6])\s*>/gi, '\n')
-        .replace(/<(?:p|div|blockquote|h[1-6])\b[^>]*>/gi, '');
+    // Block boundaries help the speaker parser recognise adjacent paragraphs,
+    // but the elements themselves are authored presentation content. Never
+    // discard their tags or attributes here. A scanner (rather than global
+    // replacements) also leaves CSS strings such as `content: "</div>"` intact.
+    const value = String(source ?? '');
+    const output = [];
+    for (let index = 0; index < value.length;) {
+        if (value[index] !== '<') {
+            output.push(value[index++]);
+            continue;
+        }
+        const token = findMarkupToken(value, index);
+        if (!token) {
+            output.push(value[index++]);
+            continue;
+        }
+        if (token.comment) {
+            output.push(value.slice(index, token.end));
+            index = token.end;
+            continue;
+        }
+        if (!token.invalid && !token.closing && RAW_TEXT_HTML_TAGS.has(token.name)) {
+            const closingPattern = new RegExp(`<\\/\\s*${token.name}\\s*>`, 'ig');
+            closingPattern.lastIndex = token.end;
+            const closingMatch = closingPattern.exec(value);
+            if (!closingMatch) {
+                output.push(value.slice(index));
+                break;
+            }
+            const end = closingMatch.index + closingMatch[0].length;
+            output.push(value.slice(index, end));
+            index = end;
+            continue;
+        }
+        output.push(token.raw);
+        if (!token.invalid && !token.closing && token.name === 'br') output.push('\n');
+        if (!token.invalid && token.closing && /^(?:p|div|blockquote|h[1-6])$/.test(token.name)) output.push('\n');
+        index = token.end;
+    }
+    return output.join('');
+}
+
+function findMarkupToken(source, start) {
+    if (source[start] !== '<') return null;
+    if (source.startsWith('<!--', start)) {
+        const end = source.indexOf('-->', start + 4);
+        return { comment: true, end: end < 0 ? source.length : end + 3 };
+    }
+    let quote = '';
+    for (let index = start + 1; index < source.length; index++) {
+        const character = source[index];
+        if (quote) {
+            if (character === quote) quote = '';
+            continue;
+        }
+        if (character === '"' || character === "'") {
+            quote = character;
+            continue;
+        }
+        if (character !== '>') continue;
+        const raw = source.slice(start, index + 1);
+        const match = raw.match(/^<\s*(\/?)\s*([a-z][\w:-]*)\b([\s\S]*?)>$/i);
+        if (!match) return { raw, end: index + 1, invalid: true };
+        return {
+            raw,
+            end: index + 1,
+            closing: Boolean(match[1]),
+            name: match[2].toLowerCase(),
+            selfClosing: /\/\s*>$/.test(raw),
+        };
+    }
+    return null;
 }
 
 function stripTagsWithOffsets(source) {
@@ -86,9 +156,9 @@ function stripTagsWithOffsets(source) {
     const offsets = [];
     for (let index = 0; index < source.length; index++) {
         if (source[index] === '<') {
-            const end = source.indexOf('>', index + 1);
-            if (end >= 0) {
-                index = end;
+            const token = findMarkupToken(source, index);
+            if (token) {
+                index = token.end - 1;
                 continue;
             }
         }
@@ -96,6 +166,76 @@ function stripTagsWithOffsets(source) {
         offsets.push(index);
     }
     return { text, offsets };
+}
+
+const VOID_HTML_TAGS = new Set([
+    'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta',
+    'param', 'source', 'track', 'wbr',
+]);
+
+function updateOpenMarkupTags(source, stack) {
+    const value = String(source ?? '');
+    for (let index = 0; index < value.length; index++) {
+        const rawTextTag = stack.at(-1)?.name;
+        if (RAW_TEXT_HTML_TAGS.has(rawTextTag)) {
+            // CSS/textarea contents can contain strings that resemble HTML
+            // elements. They are text until the matching raw-text closing tag.
+            const closingPattern = new RegExp(`<\\/\\s*${rawTextTag}\\s*>`, 'ig');
+            closingPattern.lastIndex = index;
+            const closingMatch = closingPattern.exec(value);
+            if (!closingMatch) return;
+            const closingToken = findMarkupToken(value, closingMatch.index);
+            if (closingToken?.closing && closingToken.name === rawTextTag) {
+                stack.pop();
+                index = closingToken.end - 1;
+                continue;
+            }
+        }
+        if (value[index] !== '<') continue;
+        const token = findMarkupToken(value, index);
+        if (!token) continue;
+        index = token.end - 1;
+        if (token.comment || token.invalid || !token.name) continue;
+        if (token.closing) {
+            for (let stackIndex = stack.length - 1; stackIndex >= 0; stackIndex--) {
+                if (stack[stackIndex].name === token.name) {
+                    stack.splice(stackIndex);
+                    break;
+                }
+            }
+        } else if (!token.selfClosing && !VOID_HTML_TAGS.has(token.name)) {
+            stack.push({ name: token.name, raw: token.raw });
+        }
+    }
+}
+
+function openMarkupTags(stack) {
+    return stack.map(tag => tag.raw).join('');
+}
+
+function closeMarkupTags(stack) {
+    return [...stack].reverse().map(tag => `</${tag.name}>`).join('');
+}
+
+function removePlainTextRange(source, offsets, start, end) {
+    const removed = new Set(offsets.slice(Math.max(0, start), Math.max(start, end)));
+    if (!removed.size) return source;
+    let result = '';
+    for (let index = 0; index < source.length; index++) {
+        if (!removed.has(index)) result += source[index];
+    }
+    return result;
+}
+
+function removeEmptyHeadingWrappers(source) {
+    let result = String(source ?? '');
+    const emptyWrapper = /<(strong|b|em|i|span|u|p|blockquote|h[1-6])\s*>\s*<\/\1\s*>/gi;
+    let previous;
+    do {
+        previous = result;
+        result = result.replace(emptyWrapper, '');
+    } while (result !== previous);
+    return result;
 }
 
 function headingForLine(line, labels) {
@@ -123,11 +263,13 @@ function headingForLine(line, labels) {
         if (match) {
             const expression = parseExpression(match[1] ?? match[2] ?? '');
             const colonInClean = match[0].indexOf(':') >= 0 ? match[0].indexOf(':') : match[0].indexOf('：');
-            const colonInPlain = cleanOffset + colonInClean;
-            const rawAfterColon = (offsets[colonInPlain] ?? sourceLine.length - 1) + 1;
-            const remainder = sourceLine.slice(rawAfterColon).replace(
-                /^(?:\s|<\/(?:strong|b|em|i|span|u)>|\*\*|__|\*|_)+/i,
-                '',
+            const prefixLength = match[0].length - String(match[3] ?? '').length;
+            const plainRemovalEnd = cleanOffset + Math.max(colonInClean + 1, prefixLength);
+            // Remove only the speaker label characters, not intervening HTML
+            // tags. For `<strong>Yar:</strong> Hello`, this intentionally leaves
+            // `<strong></strong> Hello` rather than an unbalanced fragment.
+            const remainder = removeEmptyHeadingWrappers(
+                removePlainTextRange(sourceLine, offsets, leadingWhitespace, plainRemovalEnd),
             );
             return {
                 speaker: labels.get(name),
@@ -168,6 +310,13 @@ function narratorFor(speakers, fallbackSpeaker) {
 function appendSection(sections, section) {
     const text = String(section?.text ?? '').trim();
     if (!text) return;
+    const visibleSource = text.replace(/<style\b[\s\S]*?<\/style\s*>/gi, '');
+    const visibleText = stripTagsWithOffsets(visibleSource).text.trim();
+    const authoredVisual = /<(?:img|video|audio|iframe|canvas|svg|hr|input|button)\b|\bdata-cvn-(?:atomic|visual)\b|\bstyle\s*=\s*["'][^"']*(?:background|visibility|display)\s*:/i.test(visibleSource)
+        || /\bclass\s*=\s*["'][^"']*(?:image|avatar|visual|background|scene|panel|card|sprite|banner|yanooc)[^"']*["']/i.test(visibleSource);
+    // Empty wrappers created solely by a removed speaker label are not pages.
+    // Keep empty authored visual elements, especially CSS background panels.
+    if (!visibleText && !authoredVisual) return;
     const previous = sections.at(-1);
     const sameExpression = previous?.expressionName === section.expressionName
         && previous?.variantIndex === section.variantIndex;
@@ -233,21 +382,38 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options
     }
 
     let current = { speaker: narrator, expressionName: '', variantIndex: null, text: '' };
+    // Track open wrappers across lines. If a speaker boundary occurs inside a
+    // wrapper, close it in the previous section and reopen it in the next one.
+    // Each rendered speaker fragment therefore remains valid HTML instead of
+    // inheriting orphaned opening or closing tags from another speaker.
+    const openTags = [];
 
     for (const line of lines) {
         const heading = headingForLine(line, labels);
         if (heading) {
-            appendSection(sections, current);
+            const currentHasVisibleText = stripTagsWithOffsets(
+                current.text.replace(/<style\b[\s\S]*?<\/style\s*>/gi, ''),
+            ).text.trim().length > 0;
+            const hasStylePreamble = /<style\b/i.test(current.text);
+            const carryUnlabelledPreamble = !currentHasVisibleText && (openTags.length > 0 || hasStylePreamble);
+            const carriedMarkup = carryUnlabelledPreamble ? current.text : openMarkupTags(openTags);
+            if (!carryUnlabelledPreamble) {
+                current.text += closeMarkupTags(openTags);
+                appendSection(sections, current);
+            }
             current = {
                 speaker: heading.speaker,
                 expressionName: heading.expressionName,
                 variantIndex: heading.variantIndex,
-                text: heading.remainder,
+                text: `${carriedMarkup}${heading.remainder}`,
             };
+            updateOpenMarkupTags(heading.remainder, openTags);
         } else {
             current.text += `${current.text ? '\n' : ''}${line}`;
+            updateOpenMarkupTags(line, openTags);
         }
     }
+    current.text += closeMarkupTags(openTags);
     appendSection(sections, current);
 
     // A message can contain only whitespace before/after a recognised heading.

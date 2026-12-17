@@ -57,7 +57,7 @@ test('footer navigation has six actions around its flexible position label', () 
     assert.match(finalRules, /\.cvn-footer\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(28px, 34px\)\) minmax\(0, 1fr\) repeat\(3, minmax\(28px, 34px\)\)/s);
 });
 
-test('release metadata is version 1.19.0', () => {
-    assert.equal(JSON.parse(manifest).version, '1.19.0');
-    assert.equal(JSON.parse(packageJson).version, '1.19.0');
+test('release metadata is version 1.19.1', () => {
+    assert.equal(JSON.parse(manifest).version, '1.19.1');
+    assert.equal(JSON.parse(packageJson).version, '1.19.1');
 });

@@ -257,7 +257,7 @@ test('recognises speaker headings wrapped in HTML paragraph and strong tags', ()
     assert.equal(parts[0].speaker.id, 'seraphina');
     assert.equal(parts[0].expressionName, 'emotion');
     assert.equal(parts[0].variantIndex, 0);
-    assert.equal(parts[0].text, '“Stay back.”');
+    assert.equal(parts[0].text, '<p>“Stay back.”</p>');
 });
 
 
@@ -298,4 +298,22 @@ test('separates a user persona and character card that share the same display na
     assert.equal(parts[1].speaker.id, persona.id);
     assert.equal(parts[0].text, 'The card character speaks.');
     assert.equal(parts[1].text, 'The persona replies.');
+});
+
+test('keeps wrapper elements balanced when speaker headings occur inside an authored container', () => {
+    const sola = { id: 'sola', name: 'Sola', kind: 'character' };
+    const source = [
+        '<div class="story-panel">',
+        'Yar: First line.',
+        'Sola: Second line.',
+        '</div>',
+    ].join('\n');
+    const parts = parseSpeakerParts(source, yar, [...speakers, sola]);
+    assert.deepEqual(parts.map(part => part.speaker.id), ['yar', 'sola']);
+    assert.match(parts[0].text, /^<div class="story-panel">[\s\S]*First line\.[\s\S]*<\/div>$/);
+    assert.match(parts[1].text, /^<div class="story-panel">[\s\S]*Second line\.[\s\S]*<\/div>$/);
+    for (const part of parts) {
+        assert.equal((part.text.match(/<div\b/gi) ?? []).length, 1);
+        assert.equal((part.text.match(/<\/div>/gi) ?? []).length, 1);
+    }
 });
