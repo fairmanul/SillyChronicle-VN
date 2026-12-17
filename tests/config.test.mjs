@@ -197,3 +197,10 @@ test('migrates the legacy fixed-persona overlay default to scene-aware Reserve s
     } } });
     assert.equal(deliberateOverlay.userPortraitPlacement, 'overlay');
 });
+
+
+test('normalizes the ignored speaker-name list as a bounded string', () => {
+    const settings = loadSettings({ extensionSettings: { chronicle_vn_reader: { ignoredSpeakerNames: 'Sola\nUnknown NPC' } } });
+    assert.equal(settings.ignoredSpeakerNames, 'Sola\nUnknown NPC');
+    assert.equal(settings.preserveStoryHtmlElements, true);
+});

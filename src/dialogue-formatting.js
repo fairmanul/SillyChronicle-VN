@@ -140,13 +140,24 @@ export function hasSpeech(text = '') {
  */
 export function dialoguePresentation(fragment, { hideDialogueQuotes = false } = {}) {
     if (!hideDialogueQuotes || !fragment || fragment.querySelector?.('pre,code')) return fragment;
-    const positions = new Set(dialogueQuotePositions(fragment.textContent || ''));
+    const doc = fragment.ownerDocument;
+    const showText = doc.defaultView?.NodeFilter?.SHOW_TEXT ?? 4;
+    const reject = doc.defaultView?.NodeFilter?.FILTER_REJECT ?? 2;
+    const accept = doc.defaultView?.NodeFilter?.FILTER_ACCEPT ?? 1;
+    const createStoryTextWalker = root => doc.createTreeWalker(root, showText, {
+        acceptNode(node) {
+            // Embedded CSS is presentation metadata, not visible dialogue.
+            return node.parentElement?.closest?.('style,script,template') ? reject : accept;
+        },
+    });
+    const sourceWalker = createStoryTextWalker(fragment);
+    let sourceText = '';
+    while (sourceWalker.nextNode()) sourceText += sourceWalker.currentNode.data;
+    const positions = new Set(dialogueQuotePositions(sourceText));
     if (!positions.size) return fragment;
 
     const copy = fragment.cloneNode(true);
-    const doc = copy.ownerDocument;
-    const showText = doc.defaultView?.NodeFilter?.SHOW_TEXT ?? 4;
-    const walker = doc.createTreeWalker(copy, showText);
+    const walker = createStoryTextWalker(copy);
     let offset = 0;
 
     while (walker.nextNode()) {

@@ -12,7 +12,9 @@ const VOID_TAGS = new Set([
 ]);
 
 const UTILITY_TAGS = new Set([
-    'script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'link', 'meta', 'base',
+    // Style blocks are story presentation in many ST Regex workflows (custom cards,
+    // character rows, image panels). They are controlled separately below.
+    'script', 'iframe', 'object', 'embed', 'noscript', 'template', 'link', 'meta', 'base',
 ]);
 
 const TRACKER_TERMS = [
@@ -128,6 +130,7 @@ function preContainsTechnicalCode(source, start) {
 
 function shouldSkipElement(tag, attributes, settings, extraTerms) {
     if (settings.ignoreMarkupUtilityElements && UTILITY_TAGS.has(tag)) return true;
+    if (settings.ignoreMarkupUtilityElements && tag === 'style' && !settings.preserveStoryHtmlElements) return true;
     if (settings.ignoreMarkupCodeBlocks && tag === 'pre') {
         const classes = `${getAttribute(attributes, 'class')} ${getAttribute(attributes, 'data-language')}`.toLowerCase();
         if ([...CODE_LANGUAGES].some(language => new RegExp(`(?:^|[\\s_-])(?:language-)?${escapeRegex(language)}(?:$|[\\s_-])`).test(classes))) return true;
@@ -151,12 +154,28 @@ function stripStandaloneCssBlocks(source, settings) {
     if (!settings.ignoreStandaloneCssBlocks) return source;
     const lines = String(source ?? '').split(/\r\n|\r|\n/);
     const kept = [];
+    let insideStyleElement = false;
     const startsCss = line => {
         const value = line.trim();
         return /^(?:@(?:media|supports|container|layer|keyframes|-webkit-keyframes|font-face|import|charset)\b|(?:[:.#*][\w\-:[\].#()='"\s>+~]+|[a-z][\w-]*(?:\s+[.#:][\w-]+)*)\s*\{)/i.test(value);
     };
 
     for (let index = 0; index < lines.length;) {
+        const line = lines[index];
+        // CSS inside an authored <style> element belongs to the visual component;
+        // never mistake its selectors for standalone code that should be removed.
+        if (insideStyleElement) {
+            kept.push(line);
+            if (/<\/style\s*>/i.test(line)) insideStyleElement = false;
+            index++;
+            continue;
+        }
+        if (/<style\b/i.test(line)) {
+            kept.push(line);
+            insideStyleElement = !/<\/style\s*>/i.test(line);
+            index++;
+            continue;
+        }
         if (!startsCss(lines[index])) {
             kept.push(lines[index++]);
             continue;
@@ -210,6 +229,7 @@ export function stripMarkupNoise(input, settings = {}) {
     const options = {
         ignoreMarkupCodeBlocks: settings.ignoreMarkupCodeBlocks !== false,
         ignoreMarkupUtilityElements: settings.ignoreMarkupUtilityElements !== false,
+        preserveStoryHtmlElements: settings.preserveStoryHtmlElements !== false,
         ignoreHiddenTrackerElements: settings.ignoreHiddenTrackerElements !== false,
         ignoreHtmlComments: settings.ignoreHtmlComments !== false,
         ignoreStandaloneCssBlocks: settings.ignoreStandaloneCssBlocks !== false,

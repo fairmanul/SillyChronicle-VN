@@ -142,9 +142,10 @@ function makeSettingsMarkup() {
                     ${makeRange('cvn-nvl-width', 'NVL dialogue panel width', 'nvlPanelWidth', 55, 100, 1, '%')}
                     ${makeCheckbox('cvn-use-st-formatting', 'Render with SillyTavern formatting (Regex, Markdown and sanitized HTML)', 'useSTFormatting')}
                     <details class="cvn-settings-subsection" open>
-                        <summary>Ignore technical markup and trackers</summary>
+                        <summary>HTML, CSS and tracker handling</summary>
+                        ${makeCheckbox('cvn-preserve-story-html', 'Preserve complete story HTML/CSS elements (style blocks, custom divs, inline image panels)', 'preserveStoryHtmlElements')}
                         ${makeCheckbox('cvn-ignore-markup-code', 'Ignore fenced HTML / CSS / JavaScript / XML code blocks', 'ignoreMarkupCodeBlocks')}
-                        ${makeCheckbox('cvn-ignore-markup-utility', 'Ignore embedded utility HTML (style, script, iframe, tracker templates, etc.)', 'ignoreMarkupUtilityElements')}
+                        ${makeCheckbox('cvn-ignore-markup-utility', 'Ignore active utility elements (script, iframe, embed, tracker templates)', 'ignoreMarkupUtilityElements')}
                         ${makeCheckbox('cvn-ignore-hidden-trackers', 'Ignore hidden elements, tracking pixels and analytics widgets', 'ignoreHiddenTrackerElements')}
                         ${makeCheckbox('cvn-ignore-standalone-css', 'Ignore standalone CSS rule blocks, even when not fenced', 'ignoreStandaloneCssBlocks')}
                         ${makeCheckbox('cvn-ignore-html-comments', 'Ignore HTML comments', 'ignoreHtmlComments')}
@@ -238,6 +239,8 @@ function makeSettingsMarkup() {
                     ${makeText('cvn-narrator-folder', 'Narrator sprite folder', 'narratorSpriteFolder', 'Narrator')}
                     <div class="cvn-control"><label for="cvn-max-cast">Maximum visible cast</label><input id="cvn-max-cast" type="number" min="1" max="12" data-setting="maxCastSprites"></div>
                     ${makeTextarea('cvn-extra-speakers', 'Additional known speaker labels', 'extraSpeakerNames', 'One guest/NPC name per line', 3)}
+                    ${makeTextarea('cvn-ignored-speakers', 'Ignore speakers by name', 'ignoredSpeakerNames', 'Sola\nUnnamed NPC\nOne name per line', 3)}
+                    <p class="cvn-help">Ignored speakers are removed from the reader only. Matching is case-insensitive and exact by display name; this also works for occasional names in composite messages even when they are not registered as group members. Separate names with new lines, commas or semicolons.</p>
                     ${makeTextarea('cvn-folder-overrides', 'Sprite-folder overrides', 'characterFolderOverrides', 'Yar = Winter Outfit\nNarrator = Storyteller', 3)}
                     ${makeTextarea('cvn-sprite-scale-overrides', 'Per-character sprite scale', 'spriteScaleOverrides', 'Yar = 125%\nYaroslava = 110%', 3)}
                     <p class="cvn-help">Per-character scale is matched by display name and overrides the global scale. Default sprite folders are named exactly after the character card or persona. No _Sprites suffix is added.</p>

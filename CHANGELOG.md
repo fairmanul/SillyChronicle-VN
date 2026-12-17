@@ -1,3 +1,12 @@
+## 1.19.0 - HTML story components, sprite markers and ignored speakers
+
+- Preserved complete authored story HTML/CSS, including embedded `<style>` blocks used by SillyTavern Regex templates. Script, iframe, embed and other active utility elements remain filtered.
+- Prevented CSS inside `<style>` from being mistaken for standalone CSS noise or split into multiple VN pages.
+- Kept custom styled/classed `<div>` components intact as one page; background-image panels such as `.img-static-simple` now count as visible content even without text.
+- Added support for the generic `<img="name_emotion-0">` expression marker, resolving `name_` against the current speaker.
+- Added an ignored-speaker list with case-insensitive exact name matching. It can suppress native group-chat entries and named sections in composite messages, including occasional speakers that are not registered group members.
+- Added regression tests for YANOOC-style wrappers, CSS component rendering, image marker aliases and ignored speakers.
+
 # Changelog
 
 ## 1.18.0: technical markup and tracker filtering

@@ -1,10 +1,19 @@
-# Chronicle VN Reader 1.18.0
+# Chronicle VN Reader 1.19.0
+
+## 1.19.0: story HTML components, sprite markers and ignored speakers
+
+Chronicle preserves complete authored HTML visual components by default, including embedded `<style>` blocks used by SillyTavern Regex rules. CSS within a `<style>` element is never treated as standalone code and never becomes a VN page. Custom styled/classed `<div>` components are kept together as one page. Empty background-image panels such as `.img-static-simple` count as visible content. Active elements such as `<script>`, `<iframe>` and `<object>` remain filtered for safety.
+
+The **Ignore speakers by name** setting accepts one name per line (commas and semicolons also work). Matching is case-insensitive and exact. It suppresses the speaker both in native group-chat messages and in composite messages containing headings such as `Sola:`. Names that appear only occasionally do not need to be added to the known-speaker list.
+
+The sprite marker `<img="name_emotion-0">` resolves `name_` against the speaker of the current parsed section. Existing forms such as `<img="{{char}}_emotion-0">`, `<img="{{user}}_emotion-0">` and `<img="Yar_emotion-0">` remain supported.
+
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
 
 ## 1.18.0: technical markup and tracker filtering
 
-- Added configurable filtering for fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, utility HTML elements such as `style`, `script` and `iframe`, hidden elements, tracking pixels and common analytics/beacon widgets.
+- Added configurable filtering for fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, active utility HTML elements such as `script` and `iframe`, hidden elements, tracking pixels and common analytics/beacon widgets. Authored `<style>` blocks are now preserved by default in 1.19.0.
 - Added custom ignore terms matched against HTML classes, IDs, `data-*` attributes and resource URLs.
 - Filtering runs before speaker parsing and again after SillyTavern formatting, before VN pagination. Technical blocks therefore do not create many empty or CSS-only pages.
 - Ordinary story formatting (paragraphs, emphasis, links and images) is preserved. Filtering only affects the temporary reader presentation; original chat history remains unchanged.
@@ -115,9 +124,9 @@ We are expected.
 
 Chronicle's part SFX and typewriter Blip are self-contained. They do not invoke undocumented `Extension-Audio` or `Extension-Blip` playback APIs. Dynamic Audio/Extension-Audio can continue to manage background music and ambient layers; avoid assigning the same one-shot cue in both extensions if you do not want duplicate playback. Extension-Blip still handles native SillyTavern chat messages, while Chronicle renders temporary reader pages. When its saved `voiceMap` is visible in SillyTavern's extension settings, Chronicle reuses compatible profile values, but it synthesizes its own short Blip sound and does not load Blip's audio files. Blip's native message sounds may still overlap with Chronicle part SFX depending on its trigger configuration.
 
-### Technical markup filtering (1.18.0)
+### Technical markup filtering (1.18.0–1.19.0)
 
-The reader can ignore fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, embedded utility elements (`style`, `script`, `iframe`, tracking templates), hidden elements, 1×1 tracking pixels and common analytics/beacon widgets before splitting content into VN parts. Extra ignore terms can be entered as comma- or newline-separated values and are matched against HTML classes, IDs, data attributes and resource URLs. Ordinary story HTML (paragraphs, emphasis, links and images) remains available. Filtering is presentation-only and never modifies the original chat history. Each filter is individually configurable under **Ignore technical markup and trackers**.
+The reader can ignore fenced HTML/CSS/JavaScript/XML code blocks, standalone CSS rule blocks, active utility elements (`script`, `iframe`, `object`, `embed` and tracking templates), hidden elements, 1×1 tracking pixels and common analytics/beacon widgets before splitting content into VN parts. In 1.19.0, authored `<style>` blocks and complete custom HTML visual components are preserved by default, including YANOOC-style nested cards and CSS background-image panels. CSS is not turned into dialogue pages. Extra ignore terms can be entered as comma- or newline-separated values and are matched against HTML classes, IDs, data attributes and resource URLs. Filtering is presentation-only and never modifies the original chat history. The **HTML, CSS and tracker handling** section controls preservation and filtering.
 
 ## Core layout and navigation update (1.11.0)
 

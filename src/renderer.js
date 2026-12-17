@@ -74,14 +74,63 @@ export function formatPresentationPart(context, part, message) {
     );
 }
 
+const STANDARD_ST_DIV_CLASSES = new Set(['mes', 'mes_block', 'mes_text', 'mes_bubble', 'message-content', 'mes_content']);
+
+function isAuthoredVisualDiv(node) {
+    if (node?.tagName !== 'DIV') return false;
+    if (node.hasAttribute('data-cvn-atomic') || node.hasAttribute('data-cvn-visual')) return true;
+    if (node.hasAttribute('style')) return true;
+    const classes = [...node.classList].filter(Boolean);
+    return classes.length > 0 && classes.some(className => !STANDARD_ST_DIV_CLASSES.has(className));
+}
+
+function containsAuthoredVisualComponent(fragment) {
+    if (fragment?.querySelector?.('style, [data-cvn-atomic], [data-cvn-visual]')) return true;
+    return [...(fragment?.querySelectorAll?.('div') ?? [])].some(isAuthoredVisualDiv);
+}
+
 function escapeText(text) {
     return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function createRenderableTextWalker(fragment) {
+    const doc = fragment?.ownerDocument;
+    if (!doc) return null;
+    const view = doc.defaultView;
+    const showText = view?.NodeFilter?.SHOW_TEXT ?? 4;
+    const reject = view?.NodeFilter?.FILTER_REJECT ?? 2;
+    const accept = view?.NodeFilter?.FILTER_ACCEPT ?? 1;
+    return doc.createTreeWalker(fragment, showText, {
+        acceptNode(node) {
+            return node.parentElement?.closest?.('style,script,template') ? reject : accept;
+        },
+    });
+}
+
+function getRenderableTextContent(fragment) {
+    const walker = createRenderableTextWalker(fragment);
+    if (!walker) return String(fragment?.textContent ?? '');
+    let text = '';
+    while (walker.nextNode()) text += walker.currentNode.data;
+    return text;
+}
+
+const HAS_VISIBLE_NON_TEXT_CONTENT = 'img, video, audio, iframe, hr, input, button, [style*=\"background-image\"], .img-static-simple, [data-cvn-visual]';
+
 /** Remove visible Markdown delimiter syntax while retaining the enclosed text. */
 function stripMarkdownMarkers(fragment) {
     if (!fragment || fragment.querySelector?.('pre,code')) return fragment;
-    const walker = fragment.ownerDocument.createTreeWalker(fragment, fragment.ownerDocument.defaultView?.NodeFilter?.SHOW_TEXT ?? 4);
+    const view = fragment.ownerDocument.defaultView;
+    const showText = view?.NodeFilter?.SHOW_TEXT ?? 4;
+    const reject = view?.NodeFilter?.FILTER_REJECT ?? 2;
+    const accept = view?.NodeFilter?.FILTER_ACCEPT ?? 1;
+    const walker = fragment.ownerDocument.createTreeWalker(fragment, showText, {
+        acceptNode(node) {
+            // CSS and script payloads are not dialogue. Preserve their exact
+            // source even when Markdown marker cleanup is enabled.
+            return node.parentElement?.closest?.('style,script,template') ? reject : accept;
+        },
+    });
     const patterns = [
         /\*\*(?=\S)(.+?)(?<=\S)\*\*/gs,
         /__(?=\S)(.+?)(?<=\S)__/gs,
@@ -141,6 +190,10 @@ export function splitFormattedPages(html, plainText = '') {
     template.innerHTML = String(html || escapeText(plainText)).replace(/\r\n?/g, '\n');
     const root = template.content;
     const doc = root.ownerDocument;
+    // Story CSS is presentation metadata, not dialogue. Detach it before page
+    // splitting, then reattach it to each visible fragment.
+    const styleBlocks = [...root.querySelectorAll('style')].map(node => node.cloneNode(true));
+    root.querySelectorAll('style').forEach(node => node.remove());
     const pages = [];
     let start = [root, 0];
 
@@ -174,13 +227,16 @@ export function splitFormattedPages(html, plainText = '') {
         }
 
         const hasElement = fragment.firstElementChild !== null;
-        const hasPlayableContent = hasElement && Boolean(fragment.querySelector('img, video, audio, iframe, hr, input, button'));
-        if (fragment.textContent.trim() || hasPlayableContent) {
+        const hasPlayableContent = hasElement && Boolean(fragment.querySelector('img, video, audio, iframe, hr, input, button, [style*="background-image"], .img-static-simple, [data-cvn-visual]'));
+        const visibleText = fragment.cloneNode(true);
+        visibleText.querySelectorAll?.('style, script, template').forEach(node => node.remove());
+        if (visibleText.textContent.trim() || hasPlayableContent) {
             // Presentation clones must not duplicate IDs or autoplay media.
             if (hasElement) {
                 fragment.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
                 fragment.querySelectorAll('[autoplay]').forEach(element => element.removeAttribute('autoplay'));
             }
+            for (const style of styleBlocks) fragment.append(style.cloneNode(true));
             pages.push(fragment);
         }
         start = next;
@@ -206,7 +262,9 @@ export function splitFormattedPages(html, plainText = '') {
             flush(before, after);
             return;
         }
-        if (ATOMIC.has(node.tagName)) {
+        if (ATOMIC.has(node.tagName) || isAuthoredVisualDiv(node)) {
+            // Custom HTML cards (e.g. YANOOC wrappers) and background-image
+            // panels are one visual component, not a stack of separate pages.
             flush(before);
             flush(after);
             return;
@@ -266,9 +324,9 @@ function safeColor(value, fallback) {
 
 function cloneFragmentRange(fragment, startOffset, endOffset) {
     const doc = fragment.ownerDocument;
-    const walker = doc.createTreeWalker(fragment, doc.defaultView?.NodeFilter?.SHOW_TEXT ?? 4);
+    const walker = createRenderableTextWalker(fragment);
     const nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
+    while (walker?.nextNode()) nodes.push(walker.currentNode);
     if (!nodes.length) return doc.createDocumentFragment();
 
     const locate = (offset, preferNext) => {
@@ -304,11 +362,11 @@ function cloneFragmentRange(fragment, startOffset, endOffset) {
  */
 export function splitEmphasisFragment(fragment) {
     const doc = fragment.ownerDocument;
-    const walker = doc.createTreeWalker(fragment, doc.defaultView?.NodeFilter?.SHOW_TEXT ?? 4);
+    const walker = createRenderableTextWalker(fragment);
     const textNodes = [];
     const emphasisIntervals = [];
     let offset = 0;
-    while (walker.nextNode()) {
+    while (walker?.nextNode()) {
         const node = walker.currentNode;
         const start = offset;
         const end = start + node.data.length;
@@ -317,7 +375,7 @@ export function splitEmphasisFragment(fragment) {
         offset = end;
     }
 
-    const text = fragment.textContent || '';
+    const text = getRenderableTextContent(fragment);
     let intervals = emphasisIntervals.map(interval => ({
         start: interval.start,
         end: interval.end,
@@ -364,7 +422,7 @@ export function splitEmphasisFragment(fragment) {
     const append = (kind, start, end) => {
         if (end <= start) return;
         const clone = cloneFragmentRange(fragment, start, end);
-        if (!clone.textContent.trim() && !clone.querySelector?.('img,video,audio,iframe')) return;
+        if (!getRenderableTextContent(clone).trim() && !clone.querySelector?.(HAS_VISIBLE_NON_TEXT_CONTENT)) return;
         if (kind === 'thought') {
             // The Range selects the contents of <em>, not the wrapper itself.
             // Recreate the semantic emphasis so inline-thought mode stays italic
@@ -372,9 +430,9 @@ export function splitEmphasisFragment(fragment) {
             const emphasis = doc.createElement('em');
             emphasis.className = 'cvn-internal-thought';
             emphasis.append(clone);
-            pieces.push({ kind, text: emphasis.textContent || '', fragment: emphasis });
+            pieces.push({ kind, text: getRenderableTextContent(emphasis), fragment: emphasis });
         } else {
-            pieces.push({ kind, text: clone.textContent || '', fragment: clone });
+            pieces.push({ kind, text: getRenderableTextContent(clone), fragment: clone });
         }
     };
 
@@ -399,16 +457,21 @@ export function splitEmphasisFragment(fragment) {
 export function splitCharacterFragment(fragment, speaker, settings = {}) {
     const narrationMode = settings.narrationMode || 'separate';
     if (speaker?.kind !== 'character') {
-        return [{ kind: speaker?.kind || 'narrator', fragment, text: fragment.textContent || '' }];
+        return [{ kind: speaker?.kind || 'narrator', fragment, text: getRenderableTextContent(fragment) }];
+    }
+    // Regex-generated HTML cards are already complete visual units. Splitting
+    // their nested rows or quoted cells would destroy the authored layout.
+    if (containsAuthoredVisualComponent(fragment)) {
+        return [{ kind: 'dialogue', fragment, text: getRenderableTextContent(fragment) }];
     }
     // Quotes inside code are examples, not spoken dialogue or internal thought.
     if (fragment.querySelector?.('pre,code')) {
         return narrationMode === 'hide'
             ? []
-            : [{ kind: narrationMode === 'speaker' ? 'dialogue' : 'narration', fragment, text: fragment.textContent || '' }];
+            : [{ kind: narrationMode === 'speaker' ? 'dialogue' : 'narration', fragment, text: getRenderableTextContent(fragment) }];
     }
 
-    const text = fragment.textContent || '';
+    const text = getRenderableTextContent(fragment);
     const speechSegments = narrationMode === 'speaker'
         ? [{ kind: 'dialogue', start: 0, end: text.length, text }]
         : splitSpeechText(text);
@@ -433,7 +496,7 @@ export function splitCharacterFragment(fragment, speaker, settings = {}) {
             pieces.push({ kind, text: emphasis.text, fragment: emphasis.fragment });
         }
     }
-    return pieces.filter(piece => piece.fragment.textContent.trim() || piece.fragment.querySelector?.('img,video,audio,iframe'));
+    return pieces.filter(piece => getRenderableTextContent(piece.fragment).trim() || piece.fragment.querySelector?.(HAS_VISIBLE_NON_TEXT_CONTENT));
 }
 
 export class VNRenderer {
@@ -1017,8 +1080,8 @@ export class VNRenderer {
             const fragments = this.formatSpeakerPage(context, section, item.message, settings);
             let pendingSfx = directives.sfxUrl;
             for (const sourceFragment of fragments) {
-                const pageText = sourceFragment.textContent || '';
-                if (!pageText.trim() && !sourceFragment.querySelector?.('img,video,audio,iframe')) continue;
+                const pageText = getRenderableTextContent(sourceFragment);
+                if (!pageText.trim() && !sourceFragment.querySelector?.(HAS_VISIBLE_NON_TEXT_CONTENT)) continue;
 
                 const pieces = splitCharacterFragment(sourceFragment, section.speaker, settings);
                 for (const piece of pieces) {

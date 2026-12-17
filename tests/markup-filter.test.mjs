@@ -37,12 +37,13 @@ test('removes formatted pre/code blocks with HTML, CSS or JavaScript language cl
     assert.match(result, /Before\.|After\./);
 });
 
-test('removes raw style/script/iframe utility blocks and preserves semantic story HTML', () => {
+test('preserves authored style blocks but still removes script and iframe utility elements', () => {
     const source = 'Yar: <strong>Stay close.</strong><style>.x { color:red; }</style><script>track()</script><iframe src="/beacon"></iframe><em>Now.</em>';
     const result = stripMarkupNoise(source);
     assert.match(result, /<strong>Stay close\.<\/strong>/);
     assert.match(result, /<em>Now\.<\/em>/);
-    assert.doesNotMatch(result, /<style|<script|<iframe|track\(\)/i);
+    assert.match(result, /<style>\.x \{ color:red; \}<\/style>/i);
+    assert.doesNotMatch(result, /<script|<iframe|track\(\)/i);
 });
 
 test('removes nested hidden tracking containers without swallowing following story text', () => {
@@ -132,14 +133,105 @@ test('buildPresentationParts removes technical blocks before speaker and page pa
         ...DEFAULT_SETTINGS,
     });
     assert.deepEqual(parts.map(part => part.speaker.name), ['Yar', 'Yaroslava']);
-    assert.equal(parts[0].text, 'The northern gate is open.');
+    assert.match(parts[0].text, /The northern gate is open\./);
+    assert.match(parts[0].text, /<style>\.reader/);
     assert.equal(parts[1].text, 'Then we move now.');
+});
+
+test('keeps complete YANOOC-style HTML/CSS components intact', () => {
+    const source = `<div class="yanooc-wrap">
+<div class="yanooc-header"><span class="yanooc-title">MEMORY</span></div>
+<div class="yanooc-multi-body"><div class="yanooc-row"><div class="yanooc-avatar" style="background-image:url('/user/images/Yandere-W/Sola.png')"></div><div class="yanooc-row-content"><div class="yanooc-row-name">Sola</div><div class="yanooc-row-text">“Stay here.”</div></div></div></div>
+</div>
+<style>
+.yanooc-wrap { margin:14px 0; border:1px solid #2a2a2a; }
+.yanooc-row-text em { color:#ff6fa5; }
+</style>`;
+    const result = stripMarkupNoise(source);
+    assert.match(result, /class="yanooc-wrap"/);
+    assert.match(result, /class="yanooc-avatar"/);
+    assert.match(result, /background-image:url\('\/user\/images\/Yandere-W\/Sola\.png'\)/);
+    assert.match(result, /class="yanooc-row-text"/);
+    assert.match(result, /<style>[\s\S]*\.yanooc-wrap[\s\S]*<\/style>/i);
+});
+
+test('does not treat CSS inside style elements as standalone CSS noise', () => {
+    const source = `<style>
+.img-static-simple {
+  width:100%;
+  height:18em;
+  background-size:140%;
+}
+</style>
+<div class="img-static-simple" style="background-image:url('characters/Sola/scene.png')" tabindex="0"></div>`;
+    const result = stripMarkupNoise(source);
+    assert.match(result, /\.img-static-simple\s*\{/);
+    assert.match(result, /background-size:140%/);
+    assert.match(result, /class="img-static-simple"/);
+    assert.match(result, /background-image:url\('characters\/Sola\/scene\.png'\)/);
+});
+
+test('can explicitly disable preservation of embedded story style elements', () => {
+    const result = stripMarkupNoise('<style>.x { color:red; }</style><p>Visible</p>', {
+        preserveStoryHtmlElements: false,
+    });
+    assert.doesNotMatch(result, /<style|color:red/i);
+    assert.match(result, /Visible/);
+});
+
+test('resolves the generic name_emotion marker against the current speaker', () => {
+    const message = {
+        mes: '<img="name_emotion-0">\n“Do not follow me.”',
+        name: 'Yar',
+        is_user: false,
+    };
+    const parts = buildPresentationParts(message, 0, yar, cast, { ...DEFAULT_SETTINGS }, { useFallbackWhenUnlabelled: true });
+    assert.equal(parts.length, 1);
+    assert.equal(parts[0].speaker.name, 'Yar');
+    assert.equal(parts[0].expressionName, 'emotion');
+    assert.equal(parts[0].variantIndex, 0);
+    assert.equal(parts[0].text, '“Do not follow me.”');
+});
+
+test('ignores a named speaker in a composite message even when not in the known cast', () => {
+    const message = {
+        mes: 'Yar:\nThe door opens.\n\nSola:\nA hidden tracker starts.\n\nNarrator:\nThe room falls quiet.',
+        name: 'Yar',
+        is_user: false,
+    };
+    const parts = buildPresentationParts(message, 0, yar, cast, {
+        ...DEFAULT_SETTINGS,
+        ignoredSpeakerNames: ' sola ',
+    });
+    assert.deepEqual(parts.map(part => part.speaker.name), ['Yar', 'Narrator']);
+    assert.doesNotMatch(parts.map(part => part.text).join(' '), /hidden tracker/);
+});
+
+test('ignores an unlabelled single-character message when its source speaker is excluded', () => {
+    const sola = { id: 'sola', name: 'Sola', kind: 'character' };
+    const parts = buildPresentationParts({ mes: 'A private line.', name: 'Sola', is_user: false }, 2, sola, [sola, narrator], {
+        ...DEFAULT_SETTINGS,
+        ignoredSpeakerNames: 'Sola',
+    });
+    assert.deepEqual(parts, []);
+});
+
+test('ignores a native group-chat message by the configured speaker name', () => {
+    const sola = { id: 'sola', name: 'Sola', kind: 'character' };
+    const message = { mes: 'The old memory returns.', name: 'Sola', is_user: false };
+    const parts = buildPresentationParts(message, 4, sola, [sola, narrator], {
+        ...DEFAULT_SETTINGS,
+        ignoredSpeakerNames: 'Sola',
+    }, { useFallbackWhenUnlabelled: true });
+    assert.deepEqual(parts, []);
 });
 
 test('settings expose enabled markup filters by default and normalize custom terms', () => {
     const settings = loadSettings({ extensionSettings: { chronicle_vn_reader: { ignoredMarkupTokens: ' pixel, custom ' } } });
     assert.equal(settings.ignoreMarkupCodeBlocks, true);
     assert.equal(settings.ignoreMarkupUtilityElements, true);
+    assert.equal(settings.preserveStoryHtmlElements, true);
+    assert.equal(settings.ignoredSpeakerNames, '');
     assert.equal(settings.ignoreHiddenTrackerElements, true);
     assert.equal(settings.ignoreStandaloneCssBlocks, true);
     assert.equal(settings.ignoredMarkupTokens, ' pixel, custom ');

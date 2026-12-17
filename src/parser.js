@@ -11,6 +11,20 @@ import { stripMarkupNoise } from './markup-filter.js';
 const normalizeName = value => String(value ?? '').trim().toLocaleLowerCase();
 const escapeRegex = value => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+function parseIgnoredSpeakerNames(value) {
+    const values = Array.isArray(value) ? value : String(value ?? '').split(/[\n,;]+/);
+    return [...new Set(values.map(item => normalizeName(item)).filter(Boolean))];
+}
+
+function filterIgnoredSpeakerSections(sections, ignoredNames) {
+    if (!ignoredNames?.size) return sections;
+    return sections.filter(section => {
+        const name = normalizeName(section.speaker?.name);
+        const id = normalizeName(section.speaker?.id);
+        return !ignoredNames.has(name) && !ignoredNames.has(id);
+    });
+}
+
 function buildSpeakerLabels(speakers) {
     const exact = new Map();
     const ambiguous = new Set();
@@ -182,15 +196,25 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options
     const source = normalizeBlockMarkup(stripMarkupNoise(sourceText, options.settings ?? {}));
     if (!source.trim()) return [];
 
+    const ignoredNames = new Set(parseIgnoredSpeakerNames(options.settings?.ignoredSpeakerNames));
     const labels = buildSpeakerLabels(speakers);
+    // An ignored name is also a valid heading even when the speaker is not a
+    // current group member. This avoids requiring an extra-speaker registration.
+    for (const name of ignoredNames) {
+        if (!labels.has(name)) labels.set(name, { id: `ignored:${name}`, name, kind: 'ignored' });
+    }
     const narrator = narratorFor(speakers, fallbackSpeaker);
     if (narrator?.name && !labels.has(normalizeName(narrator.name))) {
         labels.set(normalizeName(narrator.name), narrator);
     }
 
     const sections = [];
-    let hasRecognizedHeading = false;
     const lines = source.split(/\r\n|\r|\n/);
+    const hasRecognizedHeading = lines.some(line => headingForLine(line, labels));
+    const fallbackName = normalizeName(fallbackSpeaker?.name);
+    const fallbackId = normalizeName(fallbackSpeaker?.id);
+    if (!hasRecognizedHeading && fallbackSpeaker?.kind !== 'narrator'
+        && (ignoredNames.has(fallbackName) || ignoredNames.has(fallbackId))) return [];
 
     // SillyTavern group chats commonly store one character reply per message.
     // In that case the message's name/original_avatar is the authoritative
@@ -198,14 +222,13 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options
     // that contain headings keep their unlabelled opening paragraphs as
     // Narrator, as configured by the reader's message grammar.
     if (options.useFallbackWhenUnlabelled && fallbackSpeaker && fallbackSpeaker.kind !== 'narrator') {
-        hasRecognizedHeading = lines.some(line => headingForLine(line, labels));
         if (!hasRecognizedHeading) {
-            return [{
+            return filterIgnoredSpeakerSections([{
                 speaker: fallbackSpeaker,
                 expressionName: '',
                 variantIndex: null,
                 text: source.trim(),
-            }];
+            }], ignoredNames);
         }
     }
 
@@ -229,7 +252,7 @@ export function parseSpeakerParts(sourceText, fallbackSpeaker, speakers, options
 
     // A message can contain only whitespace before/after a recognised heading.
     // Empty sections are omitted without manufacturing empty pages.
-    return sections;
+    return filterIgnoredSpeakerSections(sections, ignoredNames);
 }
 
 const TOKEN_TAG_PATTERN = /<img\s*(?:=\s*|\s+src\s*=\s*)["']?([^"'\s>]+)["']?[^>]*>/gi;
@@ -267,6 +290,11 @@ export function extractSpriteMarker(text, currentSpeaker, defaultExpression = 'n
         } else if (userPrefix) {
             expression = userPrefix[1];
             belongsToSpeaker = isUser;
+        } else if (lowerToken.startsWith('name_') && currentSpeaker) {
+            // Generic marker used by SillyTavern Regex templates: resolve the
+            // placeholder against the speaker owning the current parsed section.
+            expression = tokenText.slice(5);
+            belongsToSpeaker = true;
         } else if (speakerKey && lowerToken.startsWith(`${speakerKey}_`)) {
             expression = tokenText.slice(speakerKey.length + 1);
             belongsToSpeaker = true;
