@@ -29,3 +29,29 @@ test('clamps motion and tint settings from persisted configuration', () => {
     assert.equal(settings.characterTintOpacity, 100);
     assert.equal(settings.characterTintColor, DEFAULT_SETTINGS.characterTintColor);
 });
+
+test('loads NVL, backdrop, quick reply and thought-format settings safely', () => {
+    const settings = loadSettings({ extensionSettings: {} });
+    assert.equal(settings.layout, 'conversation');
+    assert.equal(settings.quickRepliesExpanded, true);
+    assert.equal(settings.backdropSource, 'current');
+    assert.equal(settings.nvlPanelOpacity, 78);
+    assert.equal(settings.nvlPanelWidth, 88);
+    assert.equal(settings.includeAsteriskText, true);
+    assert.equal(settings.asteriskTextMode, 'separate');
+});
+
+test('clamps NVL panel settings and rejects an unsafe custom backdrop URL', () => {
+    const settings = loadSettings({ extensionSettings: { [EXTENSION_KEY]: {
+        layout: 'nvl', nvlPanelOpacity: 140, nvlPanelWidth: 4,
+        backdropSource: 'custom', customBackdropImage: 'javascript:alert(1)',
+        includeAsteriskText: false, asteriskTextMode: 'narrator', quickRepliesExpanded: false,
+    } } });
+    assert.equal(settings.layout, 'nvl');
+    assert.equal(settings.nvlPanelOpacity, 100);
+    assert.equal(settings.nvlPanelWidth, 55);
+    assert.equal(settings.customBackdropImage, '');
+    assert.equal(settings.includeAsteriskText, false);
+    assert.equal(settings.asteriskTextMode, 'narrator');
+    assert.equal(settings.quickRepliesExpanded, false);
+});

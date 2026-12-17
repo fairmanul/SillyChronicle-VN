@@ -989,7 +989,6 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
 }
 #chronicle-vn-overlay .cvn-input:focus { outline: 1px solid var(--cvn-accent); outline-offset: 1px; }
 #chronicle-vn-overlay .cvn-composer-actions { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 52px; }
-#chronicle-vn-overlay .cvn-command-hint { color: var(--cvn-muted); font-size: .58rem; white-space: nowrap; }
 #chronicle-vn-overlay .cvn-send { width: auto !important; min-width: 0 !important; max-width: 84px; height: 30px; min-height: 30px !important; flex: 0 0 auto !important; align-self: center; padding: 4px 10px !important; color: var(--cvn-accent); font-size: .76rem !important; line-height: 1 !important; font-weight: 700; white-space: nowrap; }
 
 /* True fullscreen is a stage-first mode regardless of the selected embedded
@@ -1085,7 +1084,6 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     background: rgba(12, 14, 12, .72);
 }
 #chronicle-vn-overlay.is-immersive .cvn-input { min-height: 38px; max-height: 80px; resize: none; }
-#chronicle-vn-overlay.is-immersive .cvn-command-hint { display: none; }
 #chronicle-vn-overlay.is-immersive .cvn-composer-actions { align-items: center; justify-content: center; min-width: 54px; }
 #chronicle-vn-overlay.is-immersive .cvn-send { width: auto !important; min-width: 0 !important; max-width: 84px; height: 30px; min-height: 30px !important; padding: 4px 10px !important; }
 #chronicle-vn-overlay.is-immersive .cvn-close,
@@ -1116,7 +1114,6 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
     #chronicle-vn-overlay .cvn-counter { font-size: .55rem; padding: 2px 4px; }
     #chronicle-vn-overlay .cvn-footer { gap: 4px; padding-inline: 5px; grid-template-columns: 32px 32px minmax(0, 1fr) 32px 32px; }
     #chronicle-vn-overlay .cvn-composer { padding: 5px; gap: 5px; }
-    #chronicle-vn-overlay .cvn-command-hint { display: none; }
     #chronicle-vn-overlay .cvn-send { min-width: 0 !important; max-width: 72px; height: 28px; padding: 4px 8px !important; }
 }
 
@@ -1166,3 +1163,299 @@ body.chronicle-vn-browser-fullscreen #chat > .mes {
         animation-iteration-count: 1 !important;
     }
 }
+
+/* -------------------- 1.9.0 layout and input refinements -------------------- */
+/* Quick replies occupy their own row; the message field always receives the
+   full remaining width instead of sharing a grid column with the QR dock. */
+#chronicle-vn-overlay .cvn-composer {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    min-width: 0;
+}
+#chronicle-vn-overlay .cvn-quick-replies-dock {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    min-width: 0;
+}
+#chronicle-vn-overlay .cvn-quick-replies-dock:has(.cvn-quick-replies-toggle[hidden]) {
+    display: none;
+}
+#chronicle-vn-overlay .cvn-quick-replies-toggle {
+    min-height: 28px;
+    align-self: start;
+    padding: 4px 9px;
+    white-space: nowrap;
+    color: var(--cvn-accent);
+    font-size: .72rem;
+    font-weight: 700;
+}
+#chronicle-vn-overlay .cvn-quick-replies-slot {
+    min-width: 0;
+    max-width: 100%;
+    overflow: auto hidden;
+    scrollbar-width: thin;
+}
+#chronicle-vn-overlay .cvn-quick-replies-slot[hidden] { display: none !important; }
+#chronicle-vn-overlay #qr--bar {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible;
+}
+/* SimpleQRBarToggle hides the native bar by class. While the same live bar is
+   docked here, Chronicle's own toggle is the visible controlling surface. */
+#chronicle-vn-overlay #qr--bar.sqrbt-toggle_button-collapsed {
+    display: flex !important;
+    visibility: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+#chronicle-vn-overlay #qr--bar > * { max-width: 100%; }
+#chronicle-vn-overlay .cvn-composer-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(92px, 112px);
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+}
+#chronicle-vn-overlay .cvn-composer-actions {
+    display: flex;
+    align-items: stretch;
+    justify-content: stretch;
+    min-width: 0;
+    width: 100%;
+}
+#chronicle-vn-overlay .cvn-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    max-height: 140px;
+    resize: vertical;
+}
+#chronicle-vn-overlay .cvn-send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100% !important;
+    min-width: 92px !important;
+    max-width: none !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    align-self: stretch;
+    padding: 7px 14px !important;
+    font-size: .86rem !important;
+    letter-spacing: .02em;
+}
+
+/* Larger ordinary chat-mode sprites. The old 20%-wide rail made portraits
+   look like tiny thumbnails outside fullscreen. */
+#chronicle-vn-overlay[data-layout="chat"] .cvn-main {
+    grid-template-columns: minmax(180px, 29%) minmax(0, 1fr);
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-media {
+    width: 100%;
+    height: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-image {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+}
+#chronicle-vn-overlay[data-layout="chat"] .cvn-actor-label { display: none; }
+
+/* Remove the artificial gap below standing sprites. The image viewport now
+   reaches the card's bottom edge; labels exist only in Cast Cards. */
+#chronicle-vn-overlay .cvn-actor {
+    padding-bottom: 0;
+    transform-origin: center bottom;
+}
+#chronicle-vn-overlay .cvn-actor-media {
+    height: 0;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+}
+#chronicle-vn-overlay .cvn-actor.is-speaking {
+    transform: scale(var(--cvn-active-scale, 1.03));
+    transform-origin: center bottom;
+}
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-media { height: 0; flex: 1 1 auto; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor { padding-bottom: 0; }
+#chronicle-vn-overlay[data-layout="conversation"] .cvn-actor-label { margin: 0; }
+#chronicle-vn-overlay[data-layout="stage"] .cvn-actor-label,
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-actor-label { display: none; }
+
+/* NVL: keep the scene and cast full-size behind a translucent reading panel. */
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-main {
+    display: block;
+    position: relative;
+    min-height: 0;
+    background: transparent;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-stage {
+    position: absolute;
+    inset: 0;
+    border: 0;
+    background: transparent;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-cast-layer {
+    align-items: flex-end;
+    justify-content: center;
+    padding: 1.5vh 5% 0;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-active-actor-slot,
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-companion-grid { display: contents; }
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-actor {
+    max-width: 38%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue {
+    position: absolute;
+    z-index: 7;
+    left: 50%;
+    bottom: clamp(14px, 4vh, 48px);
+    width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 32px));
+    max-height: min(54%, 560px);
+    min-height: 100px;
+    transform: translateX(-50%);
+    border: 1px solid var(--cvn-border);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--cvn-panel) var(--cvn-nvl-panel-opacity, 78%), transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .2);
+}
+#chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue-text {
+    padding: clamp(14px, 2vw, 28px);
+}
+
+/* Fullscreen status is a compact floating badge, not a normal-flow child of
+   the stage. It wraps on narrow screens and cannot push the scene off-screen. */
+#chronicle-vn-overlay .cvn-immersive-status {
+    display: none;
+    position: absolute;
+    z-index: 14;
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 132px);
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border: 1px solid var(--cvn-border);
+    border-radius: var(--cvn-ui-radius, 3px);
+    background: color-mix(in srgb, var(--cvn-panel) 84%, transparent);
+    color: var(--cvn-muted);
+    font: 700 .68rem/1.2 var(--cvn-ui-font, system-ui, sans-serif);
+    letter-spacing: .08em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    backdrop-filter: blur(8px);
+}
+#chronicle-vn-overlay .cvn-immersive-status span { min-width: 0; white-space: nowrap; }
+#chronicle-vn-overlay .cvn-immersive-part-status { color: var(--cvn-accent); }
+#chronicle-vn-overlay.is-immersive .cvn-immersive-status { display: flex; }
+#chronicle-vn-overlay.is-immersive .cvn-actor-placeholder,
+#chronicle-vn-overlay.is-immersive .cvn-actor-label { display: none !important; }
+#chronicle-vn-overlay.is-immersive .cvn-actor.is-placeholder-only { display: none !important; }
+#chronicle-vn-overlay.is-immersive .cvn-actor-media { height: 100%; }
+#chronicle-vn-overlay.is-immersive .cvn-actor-image { object-position: center bottom; }
+#chronicle-vn-overlay.is-immersive[data-layout="nvl"] .cvn-dialogue {
+    left: 50%;
+    right: auto;
+    bottom: clamp(18px, 4vh, 56px);
+    width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 120px));
+    max-height: min(54vh, 560px);
+    min-height: 110px;
+    transform: translateX(-50%);
+    background: color-mix(in srgb, var(--cvn-panel) var(--cvn-nvl-panel-opacity, 78%), transparent);
+}
+
+/* Keep the composer usable in fullscreen without shrinking the input field. */
+#chronicle-vn-overlay.is-immersive .cvn-composer {
+    position: relative;
+    z-index: 18;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--cvn-panel) 88%, transparent);
+}
+#chronicle-vn-overlay.is-immersive .cvn-composer-row {
+    grid-template-columns: minmax(0, 1fr) minmax(92px, 112px);
+    gap: 10px;
+}
+#chronicle-vn-overlay.is-immersive .cvn-input { min-height: 44px; max-height: 100px; resize: vertical; }
+#chronicle-vn-overlay.is-immersive .cvn-composer-actions { min-width: 0; }
+#chronicle-vn-overlay.is-immersive .cvn-send {
+    width: 100% !important;
+    min-width: 92px !important;
+    max-width: none !important;
+    height: 44px !important;
+    min-height: 44px !important;
+}
+#chronicle-vn-overlay.is-immersive .cvn-quick-replies-dock { grid-template-columns: auto minmax(0, 1fr); }
+
+@media (max-width: 820px) {
+    #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(145px, 31%) minmax(0, 1fr); }
+    #chronicle-vn-overlay .cvn-composer-row,
+    #chronicle-vn-overlay.is-immersive .cvn-composer-row { grid-template-columns: minmax(0, 1fr) 96px; gap: 7px; }
+    #chronicle-vn-overlay .cvn-send,
+    #chronicle-vn-overlay.is-immersive .cvn-send { min-width: 96px !important; }
+    #chronicle-vn-overlay .cvn-immersive-status { max-width: calc(100% - 108px); font-size: .62rem; }
+}
+@media (max-width: 560px) {
+    #chronicle-vn-overlay[data-layout="chat"] .cvn-main { grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); }
+    #chronicle-vn-overlay[data-layout="nvl"] .cvn-dialogue { width: min(var(--cvn-nvl-panel-width, 88%), calc(100% - 20px)); max-height: 58%; }
+    #chronicle-vn-overlay .cvn-composer-row,
+    #chronicle-vn-overlay.is-immersive .cvn-composer-row { grid-template-columns: minmax(0, 1fr) 82px; gap: 6px; }
+    #chronicle-vn-overlay .cvn-send,
+    #chronicle-vn-overlay.is-immersive .cvn-send { min-width: 82px !important; padding-inline: 7px !important; }
+    #chronicle-vn-overlay .cvn-quick-replies-dock { grid-template-columns: minmax(0,1fr); }
+    #chronicle-vn-overlay .cvn-quick-replies-toggle { justify-self: start; }
+    #chronicle-vn-overlay .cvn-immersive-status { max-width: calc(100% - 88px); top: max(6px, env(safe-area-inset-top)); padding: 4px 6px; gap: 4px; }
+    #chronicle-vn-overlay .cvn-immersive-nav { width: 36px; height: 58px; }
+}
+
+#chronicle-vn-overlay #qr--bar > .qr--buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+#chronicle-vn-overlay #qr--bar .qr--button {
+    max-width: 100%;
+    min-width: 0;
+    white-space: nowrap;
+    font-family: var(--cvn-ui-font, var(--uiFont, system-ui, sans-serif));
+}
+#chronicle-vn-overlay .cvn-quick-replies-slot { max-height: 104px; overflow: auto; }

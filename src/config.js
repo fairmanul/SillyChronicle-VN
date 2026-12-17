@@ -2,10 +2,11 @@ export const EXTENSION_KEY = 'chronicle_vn_reader';
 
 export const DEFAULT_SETTINGS = Object.freeze({
     // Main presentation. Fullscreen is a mode that can be toggled from any layout.
-    layout: 'conversation', // conversation | stage | chat
+    layout: 'conversation', // conversation | stage | chat | nvl
     skin: 'mists',
     activePresetId: 'mists-goplo-dark',
     savedPresets: {},
+    quickRepliesExpanded: true,
     keyboardNavigation: true,
     useSTFormatting: true,
     showHeader: true,
@@ -18,6 +19,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     userSpriteFolder: '', // Empty means the current persona name, without a suffix.
     narratorName: 'Narrator',
     narratorSpriteFolder: 'Narrator',
+    includeAsteriskText: true,
+    asteriskTextMode: 'separate', // inline | separate | narrator | hide
     extraSpeakerNames: '',
     characterFolderOverrides: '',
     speakerColorOverrides: '',
@@ -39,6 +42,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     uiAssistantSurfaceOpacity: 86,
     uiTextColor: '#dad4c6',
     uiMutedColor: '#9aa89e',
+    uiUseSillyTavernAccent: false,
+    uiMutedUsesAccent: false,
     uiAccentColor: '#d89e4c',
     uiItalicColor: '#9aa89e',
     uiQuoteColor: '#ebcf96',
@@ -54,6 +59,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     uiBackdropBlur: 5,
     dialogueFontScale: 100,
     dialogueLineHeight: 165,
+    nvlPanelOpacity: 78,
+    nvlPanelWidth: 88,
     showSpeakerName: true,
     // Teyvat-style narration detection: unquoted character paragraphs are narration.
     narrationMode: 'separate', // separate | hide | speaker
@@ -91,6 +98,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     worldBlur: 0,
     worldTintColor: '#181a18',
     worldTintOpacity: 8,
+    backdropSource: 'current', // current | custom | none
+    customBackdropImage: '',
 
     // Character tint.
     characterTintColor: '#c9a66b',
@@ -125,7 +134,7 @@ export function loadSettings(context) {
     const stored = context?.extensionSettings?.[EXTENSION_KEY];
     const merged = { ...DEFAULT_SETTINGS, ...(stored && typeof stored === 'object' ? stored : {}) };
 
-    const layouts = ['conversation', 'stage', 'chat'];
+    const layouts = ['conversation', 'stage', 'chat', 'nvl'];
     if (merged.layout === 'cards') merged.layout = 'conversation';
     if (merged.layout === 'fullscreen') merged.layout = 'stage';
     merged.layout = layouts.includes(merged.layout) ? merged.layout : DEFAULT_SETTINGS.layout;
@@ -141,6 +150,10 @@ export function loadSettings(context) {
     merged.letterboxOrientation = merged.letterboxOrientation === 'vertical' ? 'vertical' : 'horizontal';
     merged.uiDensity = merged.uiDensity === 'compact' ? 'compact' : 'comfortable';
     merged.narrationMode = ['separate', 'hide', 'speaker'].includes(merged.narrationMode) ? merged.narrationMode : 'separate';
+    merged.asteriskTextMode = ['inline', 'separate', 'narrator', 'hide'].includes(merged.asteriskTextMode) ? merged.asteriskTextMode : DEFAULT_SETTINGS.asteriskTextMode;
+    merged.backdropSource = ['current', 'custom', 'none'].includes(merged.backdropSource) ? merged.backdropSource : 'current';
+    merged.customBackdropImage = String(merged.customBackdropImage ?? '').trim().slice(0, 2048);
+    if (/^(?:javascript|data|vbscript):/i.test(merged.customBackdropImage)) merged.customBackdropImage = ''; 
     for (const key of ['uiBackgroundColor', 'uiPanelColor', 'uiSurfaceColor', 'uiUserSurfaceColor', 'uiAssistantSurfaceColor', 'uiTextColor', 'uiMutedColor', 'uiAccentColor', 'uiItalicColor', 'uiQuoteColor', 'uiBorderColor', 'uiShadowColor']) {
         if (!/^#[0-9a-f]{6}$/i.test(String(merged[key] ?? ''))) merged[key] = DEFAULT_SETTINGS[key];
     }
@@ -164,6 +177,8 @@ export function loadSettings(context) {
         transitionSpeed: [0, 1500, 220],
         dialogueFontScale: [70, 180, 100],
         dialogueLineHeight: [110, 240, 165],
+        nvlPanelOpacity: [0, 100, 78],
+        nvlPanelWidth: [55, 100, 88],
         uiPanelOpacity: [0, 100, 94],
         uiSurfaceOpacity: [0, 100, 42],
         uiUserSurfaceOpacity: [0, 100, 84],
@@ -201,7 +216,7 @@ export function loadSettings(context) {
 
     const booleanKeys = [
         'keyboardNavigation', 'useSTFormatting', 'showHeader', 'showCompanions', 'showCharacterSprites',
-        'showUserSprites', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance',
+        'showUserSprites', 'showAvatarFallback', 'fallbackToAnySprite', 'showSpeakerName', 'spriteEntrance', 'includeAsteriskText', 'quickRepliesExpanded', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent',
         'applySpeakerNameColors', 'applyDialogueTextColor', 'focusMode', 'hideDialogueQuotes',
         'spriteShake', 'spriteJump', 'idleBreathing', 'spriteShadow', 'autoHideSprites', 'letterboxEnabled',
     ];

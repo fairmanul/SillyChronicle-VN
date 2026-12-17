@@ -5,7 +5,7 @@
  */
 
 export const PRESET_KEYS = Object.freeze([
-    'layout', 'skin', 'showHeader', 'showSpeakerName',
+    'layout', 'skin', 'showHeader', 'showSpeakerName', 'nvlPanelOpacity', 'nvlPanelWidth', 'backdropSource', 'customBackdropImage',
     'applySpeakerNameColors', 'applyDialogueTextColor', 'speakerNameColor', 'dialogueTextColor',
     'dialogueFontScale', 'dialogueLineHeight', 'speakerColorOverrides',
     'focusMode', 'inactiveBrightness', 'spriteScale', 'activeSpeakerScale', 'focusTransition',
@@ -19,7 +19,7 @@ export const PRESET_KEYS = Object.freeze([
     'letterboxEnabled', 'letterboxOrientation', 'letterboxColor', 'letterboxSize',
     'uiBackgroundColor', 'uiPanelColor', 'uiPanelOpacity', 'uiSurfaceColor', 'uiSurfaceOpacity',
     'uiUserSurfaceColor', 'uiUserSurfaceOpacity', 'uiAssistantSurfaceColor', 'uiAssistantSurfaceOpacity',
-    'uiTextColor', 'uiMutedColor', 'uiAccentColor', 'uiItalicColor', 'uiQuoteColor', 'uiBorderColor',
+    'uiTextColor', 'uiMutedColor', 'uiAccentColor', 'uiUseSillyTavernAccent', 'uiMutedUsesAccent', 'uiItalicColor', 'uiQuoteColor', 'uiBorderColor',
     'uiShadowColor', 'uiShadowOpacity', 'uiShadowWidth', 'uiFontFamily', 'uiChatFontFamily',
     'uiHeadingFontFamily', 'uiCornerRadius', 'uiDensity', 'uiBackdropBlur',
 ]);
@@ -41,7 +41,7 @@ export const BUILTIN_PRESETS = Object.freeze({
         uiSurfaceColor: '#f1ebdb', uiSurfaceOpacity: 42,
         uiUserSurfaceColor: '#dcd3bd', uiUserSurfaceOpacity: 86,
         uiAssistantSurfaceColor: '#ece5d3', uiAssistantSurfaceOpacity: 88,
-        uiTextColor: '#2c251e', uiMutedColor: '#4c5e52', uiAccentColor: '#94521e',
+        uiTextColor: '#2c251e', uiMutedColor: '#4c5e52', uiAccentColor: '#94521e', uiUseSillyTavernAccent: false, uiMutedUsesAccent: false,
         uiItalicColor: '#4c5e52', uiQuoteColor: '#7a3622', uiBorderColor: '#8c785c',
         uiShadowColor: '#60523c', uiShadowOpacity: 35, uiShadowWidth: 2,
         uiCornerRadius: 2, uiDensity: 'comfortable', uiBackdropBlur: 5,
@@ -55,7 +55,7 @@ export const BUILTIN_PRESETS = Object.freeze({
         uiSurfaceColor: '#0e100f', uiSurfaceOpacity: 42,
         uiUserSurfaceColor: '#232724', uiUserSurfaceOpacity: 84,
         uiAssistantSurfaceColor: '#1a1c1b', uiAssistantSurfaceOpacity: 86,
-        uiTextColor: '#dad4c6', uiMutedColor: '#9aa89e', uiAccentColor: '#d89e4c',
+        uiTextColor: '#dad4c6', uiMutedColor: '#9aa89e', uiAccentColor: '#d89e4c', uiUseSillyTavernAccent: false, uiMutedUsesAccent: false,
         uiItalicColor: '#9aa89e', uiQuoteColor: '#ebcf96', uiBorderColor: '#7a6e54',
         uiShadowColor: '#0a0b0a', uiShadowOpacity: 85, uiShadowWidth: 2,
         uiCornerRadius: 2, uiDensity: 'comfortable', uiBackdropBlur: 5,
@@ -69,7 +69,7 @@ export const BUILTIN_PRESETS = Object.freeze({
         uiSurfaceColor: '#303030', uiSurfaceOpacity: 45,
         uiUserSurfaceColor: '#303030', uiUserSurfaceOpacity: 80,
         uiAssistantSurfaceColor: '#303030', uiAssistantSurfaceOpacity: 80,
-        uiTextColor: '#eeeeee', uiMutedColor: '#aaaaaa', uiAccentColor: '#d8a45b',
+        uiTextColor: '#eeeeee', uiMutedColor: '#aaaaaa', uiAccentColor: '#d8a45b', uiUseSillyTavernAccent: true, uiMutedUsesAccent: false,
         uiItalicColor: '#aaaaaa', uiQuoteColor: '#d8a45b', uiBorderColor: '#777777',
         uiShadowColor: '#000000', uiShadowOpacity: 35, uiShadowWidth: 2,
         uiCornerRadius: 4, uiDensity: 'comfortable', uiBackdropBlur: 5,

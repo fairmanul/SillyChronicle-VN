@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.1 - NVL, Quick Replies, composer and thought presentation
+
+- Added a dedicated NVL layout with translucent scene-overlaid dialogue and configurable panel width/opacity.
+- Rebuilt the composer as two rows: collapsible live SillyTavern Quick Replies above a wide input, plus a 44px Send button with a practical width.
+- Added Quick Reply DOM docking/restoration and re-docking after native Quick Reply refresh. The actual bar node is moved, never cloned, to preserve handlers and context menus; collapsed SimpleQRBarToggle state is accounted for inside Chronicle.
+- Added viewport-bounded immersive PART/MESSAGE badges and retained the composer plus left/right navigation in fullscreen.
+- Enlarged sprites in ordinary Chat layout; removed the bottom gap and upward float; hid initials placeholders and redundant cast labels in immersive/stage/NVL layouts.
+- Added single-asterisk thought support with Separate / Inline / Narrator / Hide presentation modes. Separate thoughts retain the character speaker and sprite; inline thoughts retain italics. Ordinary `<em>` / `<i>` formatting is not reclassified unless the original source contains matching single-asterisk markers. Bold `**...**` and escaped stars are excluded.
+- Applied SillyTavern accent and optional accent-coloured muted labels in the live reader.
+- Removed the unnecessary slash-command implementation note from the settings UI.
+- Added tests for thought recognition/modes, Quick Reply lifecycle, NVL/backdrop configuration, composer and fullscreen layout contracts.
+
 ## 1.8.1 - Card layout and live card-index refinement
 
 - Increased the Cast Cards stage area and gave the active speaker a larger share of the cast width; companions remain in a separate clipped grid.

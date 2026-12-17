@@ -1,8 +1,9 @@
 import { applyChatAnchor } from './anchor.js';
 import { buildPresentationParts } from './parser.js';
 import { buildSpeakerDirectory, buildVisibleCast, isNavigableMessage } from './speakers.js';
-import { splitSpeechText, dialoguePresentation } from './dialogue-formatting.js';
-import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot } from './scene-background.js';
+import { splitSpeechText, dialoguePresentation, asteriskThoughtSpans, resolveAsteriskThoughtKind } from './dialogue-formatting.js';
+import { applySceneBackgroundSnapshot, createSceneBackgroundSnapshot, createCustomBackdropSnapshot } from './scene-background.js';
+import { QuickReplyBarDock } from './quick-replies.js';
 
 const BLOCKS = new Set(['P', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 const ATOMIC = new Set(['PRE', 'TABLE', 'UL', 'OL', 'FIGURE', 'DETAILS']);
@@ -69,6 +70,39 @@ export function formatPresentationPart(context, part, message) {
 
 function escapeText(text) {
     return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Mark only <em>/<i> elements generated from paired single-asterisk source
+ * spans. Ordinary italic prose is presentation, not automatically an inner
+ * thought. SillyTavern's formatter removes the Markdown markers, so annotate
+ * matching rendered emphasis nodes before paging the formatted HTML.
+ */
+export function annotateAsteriskThoughts(html, sourceText = '') {
+    const template = document.createElement('template');
+    template.innerHTML = String(html ?? '');
+    const spans = asteriskThoughtSpans(sourceText);
+    if (!spans.length) return template.innerHTML;
+
+    const candidates = [...template.content.querySelectorAll('em, i')];
+    const normalize = value => String(value ?? '')
+        .replace(/\*\*(.*?)\*\*/gs, '$1')
+        .replace(/__(.*?)__/gs, '$1')
+        .replace(/\\([\\*_`])/g, '$1')
+        .replace(/\s+/gu, ' ')
+        .trim();
+    let candidateStart = 0;
+    for (const span of spans) {
+        const expected = normalize(String(sourceText).slice(span.contentStart, span.contentEnd));
+        if (!expected) continue;
+        for (let index = candidateStart; index < candidates.length; index++) {
+            if (normalize(candidates[index].textContent) !== expected) continue;
+            candidates[index].setAttribute('data-cvn-asterisk-thought', 'true');
+            candidateStart = index + 1;
+            break;
+        }
+    }
+    return template.innerHTML;
 }
 
 /**
@@ -235,39 +269,156 @@ function cloneFragmentRange(fragment, startOffset, endOffset) {
 }
 
 /**
- * Split a formatted character paragraph into Narrator description and quoted
- * character speech. The source fragment is already detached, and every output
- * is a cloned DOM Range so Markdown/HTML styling is retained.
+ * Split a detached formatted fragment around source-confirmed thought spans.
+ * Only emphasis nodes annotated from paired single-asterisk markers are treated
+ * as thoughts; ordinary italics remain ordinary formatted text. With ST
+ * formatting disabled, paired literal asterisks are detected directly. Each
+ * result is a cloned DOM Range, retaining nested inline formatting.
  */
-function splitCharacterFragment(fragment, speaker, narrationMode) {
-    if (speaker?.kind !== 'character' || narrationMode === 'speaker') {
-        return [{ kind: speaker?.kind || 'narrator', fragment, text: fragment.textContent || '' }];
-    }
-    // Quotes inside code are examples, not spoken dialogue.
-    if (fragment.querySelector?.('pre,code')) {
-        return narrationMode === 'hide' ? [] : [{ kind: 'narrator', fragment, text: fragment.textContent || '' }];
+export function splitEmphasisFragment(fragment) {
+    const doc = fragment.ownerDocument;
+    const walker = doc.createTreeWalker(fragment, doc.defaultView?.NodeFilter?.SHOW_TEXT ?? 4);
+    const textNodes = [];
+    const emphasisIntervals = [];
+    let offset = 0;
+    while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const start = offset;
+        const end = start + node.data.length;
+        textNodes.push(node);
+        if (node.parentElement?.closest('em[data-cvn-asterisk-thought], i[data-cvn-asterisk-thought]')) emphasisIntervals.push({ start, end });
+        offset = end;
     }
 
     const text = fragment.textContent || '';
-    const segments = splitSpeechText(text);
-    return segments
-        .filter(segment => !(segment.kind === 'narration' && narrationMode === 'hide'))
-        .map(segment => ({
-            kind: segment.kind,
-            text: segment.text,
-            fragment: cloneFragmentRange(fragment, segment.start, segment.end),
-        }))
-        .filter(segment => segment.fragment.textContent.trim() || segment.fragment.querySelector?.('img,video,audio,iframe'));
+    let intervals = emphasisIntervals.map(interval => ({
+        start: interval.start,
+        end: interval.end,
+        markerStart: interval.start,
+        contentStart: interval.start,
+        contentEnd: interval.end,
+        markerEnd: interval.end,
+    }));
+
+    // Formatting may be disabled (literal *thought*) or enabled (annotated
+    // Markdown emphasis). Only explicitly marked source spans are classified;
+    // unrelated HTML <em>/<i> remains ordinary prose. Avoid double-counting
+    // literal markers already represented by an annotated emphasis interval.
+    for (const span of asteriskThoughtSpans(text)) {
+        const overlapsEmphasis = emphasisIntervals.some(interval => span.start < interval.end && span.end > interval.start);
+        if (!overlapsEmphasis) {
+            intervals.push({
+                start: span.start,
+                end: span.end,
+                markerStart: span.start,
+                contentStart: span.contentStart,
+                contentEnd: span.contentEnd,
+                markerEnd: span.end,
+            });
+        }
+    }
+    intervals.sort((left, right) => left.start - right.start);
+    const normalized = [];
+    for (const interval of intervals) {
+        const previous = normalized.at(-1);
+        if (previous && interval.start <= previous.end) {
+            previous.end = Math.max(previous.end, interval.end);
+            previous.markerEnd = Math.max(previous.markerEnd, interval.markerEnd);
+            previous.contentEnd = Math.max(previous.contentEnd, interval.contentEnd);
+        } else {
+            normalized.push(interval);
+        }
+    }
+    intervals = normalized;
+    if (!intervals.length) return [{ kind: 'text', text, fragment }];
+
+    const pieces = [];
+    let cursor = 0;
+    const append = (kind, start, end) => {
+        if (end <= start) return;
+        const clone = cloneFragmentRange(fragment, start, end);
+        if (!clone.textContent.trim() && !clone.querySelector?.('img,video,audio,iframe')) return;
+        if (kind === 'thought') {
+            // The Range selects the contents of <em>, not the wrapper itself.
+            // Recreate the semantic emphasis so inline-thought mode stays italic
+            // even when SillyTavern formatting is enabled.
+            const emphasis = doc.createElement('em');
+            emphasis.className = 'cvn-internal-thought';
+            emphasis.append(clone);
+            pieces.push({ kind, text: emphasis.textContent || '', fragment: emphasis });
+        } else {
+            pieces.push({ kind, text: clone.textContent || '', fragment: clone });
+        }
+    };
+
+    for (const interval of intervals) {
+        const markerStart = Number.isInteger(interval.markerStart) ? interval.markerStart : interval.start;
+        const contentStart = Number.isInteger(interval.contentStart) ? interval.contentStart : interval.start;
+        const contentEnd = Number.isInteger(interval.contentEnd) ? interval.contentEnd : interval.end;
+        const markerEnd = Number.isInteger(interval.markerEnd) ? interval.markerEnd : interval.end;
+        append('text', cursor, markerStart);
+        append('thought', contentStart, contentEnd);
+        cursor = markerEnd;
+    }
+    append('text', cursor, text.length);
+    return pieces.length ? pieces : [{ kind: 'text', text, fragment }];
+}
+
+/**
+ * Split character prose into narrator narration, quoted speech and asterisked
+ * thoughts. Thoughts always retain the character as speaker/stage actor unless
+ * the user explicitly chooses the Narrator or Hide treatment.
+ */
+export function splitCharacterFragment(fragment, speaker, settings = {}) {
+    const narrationMode = settings.narrationMode || 'separate';
+    if (speaker?.kind !== 'character') {
+        return [{ kind: speaker?.kind || 'narrator', fragment, text: fragment.textContent || '' }];
+    }
+    // Quotes inside code are examples, not spoken dialogue or internal thought.
+    if (fragment.querySelector?.('pre,code')) {
+        return narrationMode === 'hide'
+            ? []
+            : [{ kind: narrationMode === 'speaker' ? 'dialogue' : 'narration', fragment, text: fragment.textContent || '' }];
+    }
+
+    const text = fragment.textContent || '';
+    const speechSegments = narrationMode === 'speaker'
+        ? [{ kind: 'dialogue', start: 0, end: text.length, text }]
+        : splitSpeechText(text);
+    const pieces = [];
+
+    for (const segment of speechSegments) {
+        const segmentFragment = cloneFragmentRange(fragment, segment.start, segment.end);
+        const isUnquoted = segment.kind === 'narration';
+        const emphasisPieces = (isUnquoted || narrationMode === 'speaker')
+            ? splitEmphasisFragment(segmentFragment)
+            : [{ kind: 'text', text: segment.text, fragment: segmentFragment }];
+
+        for (const emphasis of emphasisPieces) {
+            let kind = segment.kind === 'dialogue' || narrationMode === 'speaker' ? 'dialogue' : 'narration';
+            if (emphasis.kind === 'thought') {
+                kind = resolveAsteriskThoughtKind(settings);
+                if (!kind) continue;
+            } else if (isUnquoted && narrationMode === 'hide') {
+                continue;
+            }
+            if (kind === 'narration' && narrationMode === 'hide' && emphasis.kind !== 'thought') continue;
+            pieces.push({ kind, text: emphasis.text, fragment: emphasis.fragment });
+        }
+    }
+    return pieces.filter(piece => piece.fragment.textContent.trim() || piece.fragment.querySelector?.('img,video,audio,iframe'));
 }
 
 export class VNRenderer {
-    constructor({ contextProvider, spriteRepository, onNavigate, onClose, onSend, onFullscreen }) {
+    constructor({ contextProvider, spriteRepository, onNavigate, onClose, onSend, onFullscreen, onQuickRepliesExpanded, getQuickRepliesExpanded }) {
         this.contextProvider = contextProvider;
         this.spriteRepository = spriteRepository;
         this.onNavigate = onNavigate;
         this.onClose = onClose;
         this.onSend = onSend;
         this.onFullscreen = onFullscreen;
+        this.onQuickRepliesExpanded = onQuickRepliesExpanded;
+        this.getQuickRepliesExpanded = getQuickRepliesExpanded;
         this.root = null;
         this.scene = null;
         this.renderSequence = 0;
@@ -278,6 +429,9 @@ export class VNRenderer {
         this.anchorListenersInstalled = false;
         this.anchorUpdate = () => this.updateAnchor();
         this.actorNodes = new Map();
+        this.lastStageSpeakerId = null;
+        this.quickReplyDock = null;
+        this.lastAppearanceSettings = null;
     }
 
     mount() {
@@ -321,7 +475,11 @@ export class VNRenderer {
             () => this.onNavigate?.('next'),
         );
         this.immersiveControls.append(this.immersivePreviousButton, this.immersiveNextButton);
-        this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom, this.immersiveControls);
+        this.immersiveStatus = createElement('div', 'cvn-immersive-status');
+        this.immersivePartStatus = createElement('span', 'cvn-immersive-part-status', 'PART 1 / 1');
+        this.immersiveMessageStatus = createElement('span', 'cvn-immersive-message-status', 'MESSAGE 1 / 1');
+        this.immersiveStatus.append(this.immersivePartStatus, this.immersiveMessageStatus);
+        this.stage.append(this.sceneBackdrop, this.letterboxTop, this.castLayer, this.letterboxBottom, this.immersiveStatus, this.immersiveControls);
 
         this.dialogue = createElement('section', 'cvn-dialogue mes');
         this.dialogue.setAttribute('is_user', 'false');
@@ -360,10 +518,18 @@ export class VNRenderer {
             this.input.value = '';
             this.input.focus();
         });
+        this.quickRepliesDockElement = createElement('div', 'cvn-quick-replies-dock');
+        this.quickRepliesToggle = makeButton('cvn-quick-replies-toggle', 'Quick replies ▾', 'Collapse Quick Replies', () => {});
+        this.quickRepliesToggle.hidden = true;
+        this.quickRepliesSlot = createElement('div', 'cvn-quick-replies-slot');
+        this.quickRepliesSlot.setAttribute('aria-label', 'SillyTavern quick replies');
+        this.quickRepliesDockElement.append(this.quickRepliesToggle, this.quickRepliesSlot);
+
+        this.composerRow = createElement('div', 'cvn-composer-row');
         this.input = createElement('textarea', 'cvn-input');
         this.input.rows = 2;
         this.input.setAttribute('aria-label', 'Message input');
-        this.input.placeholder = 'Write a message… You can also enter SillyTavern slash commands such as /sendas or /sys.';
+        this.input.placeholder = 'Write a message…';
         this.input.addEventListener('keydown', event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
                 event.preventDefault();
@@ -371,10 +537,10 @@ export class VNRenderer {
             }
         });
         const composerActions = createElement('div', 'cvn-composer-actions');
-        const commandHint = createElement('span', 'cvn-command-hint', 'Slash commands use SillyTavern’s native command handler.');
-        const sendButton = makeButton('cvn-send', 'Send', 'Send message or execute slash command', () => composer.requestSubmit());
-        composerActions.append(commandHint, sendButton);
-        composer.append(this.input, composerActions);
+        const sendButton = makeButton('cvn-send', 'Send', 'Send message', () => composer.requestSubmit());
+        composerActions.append(sendButton);
+        this.composerRow.append(this.input, composerActions);
+        composer.append(this.quickRepliesDockElement, this.composerRow);
 
         this.root.append(header, this.main, footer, composer);
         // Keep the reader inside #chat for selectors such as `#chat .mes_text`,
@@ -393,6 +559,16 @@ export class VNRenderer {
             this.root.dataset.mountMode = 'viewport';
             this.root.classList.add('cvn-standalone');
         }
+
+        this.quickReplyDock = new QuickReplyBarDock({
+            documentRef: document,
+            slot: this.quickRepliesSlot,
+            toggle: this.quickRepliesToggle,
+            sendForm: document.querySelector('#send_form'),
+            expanded: this.getQuickRepliesExpanded?.() ?? true,
+            onExpandedChange: value => this.onQuickRepliesExpanded?.(value),
+        });
+        this.quickReplyDock.attach();
     }
 
     installAnchorObservers() {
@@ -421,14 +597,19 @@ export class VNRenderer {
         }
     }
 
-    syncSillyTavernBackground() {
+    syncSillyTavernBackground(settings = this.lastAppearanceSettings) {
         if (!this.sceneBackdrop?.isConnected) return;
-        const background = document.querySelector('#bg1') || this.backgroundHost;
-        if (!background) return;
-        const computed = window.getComputedStyle(background);
-        const snapshot = createSceneBackgroundSnapshot(computed);
+        const source = settings?.backdropSource || 'current';
+        let snapshot = null;
+        if (source === 'custom') {
+            snapshot = createCustomBackdropSnapshot(settings?.customBackdropImage);
+        } else if (source !== 'none') {
+            const background = document.querySelector('#bg1') || this.backgroundHost;
+            if (background) snapshot = createSceneBackgroundSnapshot(window.getComputedStyle(background));
+        }
         const copied = applySceneBackgroundSnapshot(this.sceneBackdrop, snapshot);
         this.root?.classList.toggle('has-st-background', copied);
+        if (this.root) this.root.dataset.backdropSource = source;
     }
 
     updateAnchor() {
@@ -480,6 +661,7 @@ export class VNRenderer {
 
     applyAppearance(settings) {
         if (!this.root?.isConnected) return;
+        this.lastAppearanceSettings = settings;
         this.root.dataset.layout = settings.layout;
         this.header.hidden = !settings.showHeader;
         this.root.style.gridTemplateRows = settings.showHeader ? '42px minmax(0, 1fr) auto auto' : 'minmax(0, 1fr) auto auto';
@@ -493,8 +675,8 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-ui-user-surface', inheritTheme ? 'var(--SmartThemeUserMesBlurTintColor, var(--SmartThemeBlurTintColor, #303030))' : cssRgba(settings.uiUserSurfaceColor, settings.uiUserSurfaceOpacity));
         this.root.style.setProperty('--cvn-ui-assistant-surface', inheritTheme ? 'var(--SmartThemeBotMesBlurTintColor, var(--SmartThemeBlurTintColor, #303030))' : cssRgba(settings.uiAssistantSurfaceColor, settings.uiAssistantSurfaceOpacity));
         this.root.style.setProperty('--cvn-ui-text', inheritTheme ? 'var(--SmartThemeBodyColor, #eeeeee)' : settings.uiTextColor);
-        this.root.style.setProperty('--cvn-ui-muted', inheritTheme ? 'var(--SmartThemeEmColor, #aaaaaa)' : settings.uiMutedColor);
-        this.root.style.setProperty('--cvn-ui-accent', inheritTheme ? 'var(--SmartThemeUnderlineColor, #d8a45b)' : settings.uiAccentColor);
+        this.root.style.setProperty('--cvn-ui-accent', (inheritTheme || settings.uiUseSillyTavernAccent) ? 'var(--SmartThemeUnderlineColor, #d8a45b)' : settings.uiAccentColor);
+        this.root.style.setProperty('--cvn-ui-muted', (inheritTheme || settings.uiMutedUsesAccent) ? 'var(--cvn-ui-accent)' : settings.uiMutedColor);
         this.root.style.setProperty('--cvn-ui-italic', inheritTheme ? 'var(--SmartThemeItalicsColor, var(--SmartThemeEmColor, #aaaaaa))' : settings.uiItalicColor);
         this.root.style.setProperty('--cvn-ui-quote', inheritTheme ? 'var(--SmartThemeQuoteColor, #d8a45b)' : settings.uiQuoteColor);
         this.root.style.setProperty('--cvn-ui-border', inheritTheme ? 'var(--SmartThemeBorderColor, #777777)' : settings.uiBorderColor);
@@ -529,6 +711,10 @@ export class VNRenderer {
         this.root.style.setProperty('--cvn-jump-speed', `${settings.jumpSpeed}ms`);
         this.root.style.setProperty('--cvn-dialogue-font-scale', `${settings.dialogueFontScale}%`);
         this.root.style.setProperty('--cvn-dialogue-line-height', `${settings.dialogueLineHeight / 100}`);
+        this.root.style.setProperty('--cvn-nvl-panel-opacity', `${settings.nvlPanelOpacity}%`);
+        this.root.style.setProperty('--cvn-nvl-panel-width', `${settings.nvlPanelWidth}%`);
+        this.quickReplyDock?.setExpanded(settings.quickRepliesExpanded, false);
+        this.syncSillyTavernBackground(settings);
         this.root.style.setProperty('--cvn-name-color', settings.speakerNameColor);
         this.root.style.setProperty('--cvn-text-color', settings.dialogueTextColor);
         this.root.dataset.applyNameColor = settings.applySpeakerNameColors ? 'on' : 'off';
@@ -551,8 +737,10 @@ export class VNRenderer {
             if (right.kind === 'user') return -1;
             return 0;
         });
+        const stageSpeakerId = stageSpeaker?.id ?? null;
+        const speakerChanged = Boolean(stageSpeakerId && stageSpeakerId !== this.lastStageSpeakerId);
         const castWithSprites = await Promise.all(orderedCast.map(async speaker => {
-            const isActive = speaker.id === stageSpeaker?.id;
+            const isActive = speaker.id === stageSpeakerId;
             const presentation = {
                 expressionName: isActive ? (part.stageExpressionName || part.expressionName) : settings.defaultExpression,
                 variantIndex: isActive ? (Number.isInteger(part.stageVariantIndex) ? part.stageVariantIndex : part.variantIndex) : null,
@@ -579,7 +767,7 @@ export class VNRenderer {
             nodes.card.classList.toggle('is-user-sprite', actor.speaker.kind === 'user');
             nodes.card.classList.toggle('is-card-portrait', actor.sprite?.source === 'avatar');
             nodes.card.classList.toggle('is-sprite-fallback', actor.sprite?.source === 'sprite-fallback');
-            nodes.card.classList.toggle('has-enter', actor.isActive && settings.spriteEntrance && settings.entryDuration > 0);
+            nodes.card.classList.toggle('has-enter', actor.isActive && speakerChanged && settings.spriteEntrance && settings.entryDuration > 0);
             nodes.card.classList.toggle('has-shake', actor.isActive && settings.spriteShake);
             nodes.card.classList.toggle('has-jump', actor.isActive && settings.spriteJump);
             nodes.card.classList.toggle('has-breathing', !actor.isActive && settings.idleBreathing);
@@ -609,6 +797,7 @@ export class VNRenderer {
         if (activeSlot.childElementCount) this.castLayer.append(activeSlot);
         if (companionGrid.childElementCount) this.castLayer.append(companionGrid);
         this.castLayer.classList.toggle('is-empty', castWithSprites.length === 0);
+        this.lastStageSpeakerId = stageSpeakerId;
     }
 
     formatSpeakerPage(context, section, message, settings) {
@@ -616,6 +805,7 @@ export class VNRenderer {
         let html = '';
         try {
             html = formatPresentationPart(context, section, message);
+            html = annotateAsteriskThoughts(html, section.text);
         } catch (error) {
             console.warn('[Chronicle VN] SillyTavern formatting failed; using plain text for this section.', error);
         }
@@ -638,7 +828,7 @@ export class VNRenderer {
                 const pageText = sourceFragment.textContent || '';
                 if (!pageText.trim() && !sourceFragment.querySelector?.('img,video,audio,iframe')) continue;
 
-                const pieces = splitCharacterFragment(sourceFragment, section.speaker, settings.narrationMode);
+                const pieces = splitCharacterFragment(sourceFragment, section.speaker, settings);
                 for (const piece of pieces) {
                     const isNarration = piece.kind === 'narration' || piece.kind === 'narrator';
                     let speaker = isNarration
@@ -688,6 +878,7 @@ export class VNRenderer {
                         stageVariantIndex,
                         isNarration,
                         isDialogue: !isNarration,
+                        isThought: piece.kind === 'thought',
                         fragment,
                         text: piece.text,
                         pageIndex: pages.length,
@@ -734,6 +925,8 @@ export class VNRenderer {
 
         this.partCounter.textContent = `PART ${safePartCursor + 1} / ${parts.length}`;
         this.messageCounter.textContent = `MESSAGE ${cursor + 1} / ${timeline.length}`;
+        this.immersivePartStatus.textContent = `PART ${safePartCursor + 1} / ${parts.length}`;
+        this.immersiveMessageStatus.textContent = `MESSAGE ${cursor + 1} / ${timeline.length}`;
         this.positionLabel.textContent = `MESSAGE ${cursor + 1} · PART ${safePartCursor + 1}`;
         this.title.textContent = settings.skin === 'mists' ? 'MISTS OF GOPŁO' : 'CHRONICLE';
         this.headerStatus.textContent = context.groupId ? 'GROUP SCENE' : 'CHRONICLE';
@@ -746,7 +939,10 @@ export class VNRenderer {
         this.dialogue.setAttribute('is_system', String(Boolean(item.message?.is_system)));
         this.speakerName.textContent = part.speaker?.name || settings.narratorName || 'Narrator';
         this.speakerNameBlock.hidden = !settings.showSpeakerName;
-        this.partLabel.textContent = `PART ${String(safePartCursor + 1).padStart(2, '0')}`;
+        this.partLabel.textContent = part.isThought
+            ? `THOUGHT · PART ${String(safePartCursor + 1).padStart(2, '0')}`
+            : `PART ${String(safePartCursor + 1).padStart(2, '0')}`;
+        this.dialogue.dataset.partKind = part.isThought ? 'thought' : (part.isNarration ? 'narration' : 'dialogue');
         this.root.dataset.speakerKind = part.speaker?.kind || 'narrator';
         this.applySpeakerColors(part, settings);
 
@@ -769,6 +965,8 @@ export class VNRenderer {
     renderEmpty() {
         this.partCounter.textContent = 'PART 0 / 0';
         this.messageCounter.textContent = 'MESSAGE 0 / 0';
+        this.immersivePartStatus.textContent = 'PART 0 / 0';
+        this.immersiveMessageStatus.textContent = 'MESSAGE 0 / 0';
         this.positionLabel.textContent = 'NO MESSAGES';
         this.speakerName.textContent = 'The chronicle is empty';
         this.partLabel.textContent = 'NO PART';
@@ -784,6 +982,8 @@ export class VNRenderer {
 
     unmount() {
         this.renderSequence++;
+        this.quickReplyDock?.restore();
+        this.quickReplyDock = null;
         this.resizeObserver?.disconnect();
         this.resizeObserver = null;
         this.backgroundObserver?.disconnect();
@@ -802,5 +1002,6 @@ export class VNRenderer {
         this.root = null;
         this.scene = null;
         this.actorNodes.clear();
+        this.lastStageSpeakerId = null;
     }
 }

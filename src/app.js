@@ -88,6 +88,8 @@ function makeSettingsMarkup() {
                         ${makeColor('cvn-ui-text-color', 'Main text', 'uiTextColor')}
                         ${makeColor('cvn-ui-muted-color', 'Secondary text', 'uiMutedColor')}
                         ${makeColor('cvn-ui-accent-color', 'Accent', 'uiAccentColor')}
+                        ${makeCheckbox('cvn-ui-st-accent', 'Use SillyTavern’s current accent colour', 'uiUseSillyTavernAccent')}
+                        ${makeCheckbox('cvn-ui-muted-accent', 'Use accent colour for secondary labels', 'uiMutedUsesAccent')}
                         ${makeColor('cvn-ui-italic-color', 'Italic text', 'uiItalicColor')}
                         ${makeColor('cvn-ui-quote-color', 'Quote text', 'uiQuoteColor')}
                         ${makeColor('cvn-ui-border-color', 'Borders', 'uiBorderColor')}
@@ -114,6 +116,7 @@ function makeSettingsMarkup() {
                             <option value="conversation">Cast cards · active portrait + companion grid</option>
                             <option value="chat">Chat · compact transcript-style reading</option>
                             <option value="stage">VN stage · layered character sprites</option>
+                            <option value="nvl">NVL · translucent text over the scene</option>
                         </select>
                     </div>
                     <div class="cvn-control">
@@ -123,6 +126,14 @@ function makeSettingsMarkup() {
                             <option value="inherit">Inherit SillyTavern theme</option>
                         </select>
                     </div>
+                    ${makeSelect('cvn-backdrop-source', 'Scene backdrop', 'backdropSource', [
+                        { value: 'current', label: 'Use current SillyTavern background' },
+                        { value: 'custom', label: 'Use custom backdrop image' },
+                        { value: 'none', label: 'No image backdrop' },
+                    ])}
+                    ${makeText('cvn-custom-backdrop', 'Custom backdrop URL or relative path', 'customBackdropImage', '/backgrounds/goplo.jpg')}
+                    ${makeRange('cvn-nvl-opacity', 'NVL dialogue panel opacity', 'nvlPanelOpacity', 0, 100, 1, '%')}
+                    ${makeRange('cvn-nvl-width', 'NVL dialogue panel width', 'nvlPanelWidth', 55, 100, 1, '%')}
                     ${makeCheckbox('cvn-use-st-formatting', 'Render with SillyTavern formatting (Regex, Markdown and sanitized HTML)', 'useSTFormatting')}
                     ${makeCheckbox('cvn-show-header', 'Show reader title and counters', 'showHeader')}
                     ${makeCheckbox('cvn-show-speaker-name', 'Show speaker name plate', 'showSpeakerName')}
@@ -132,9 +143,17 @@ function makeSettingsMarkup() {
                         { value: 'speaker', label: 'Keep everything under the character' },
                     ])}
                     ${makeCheckbox('cvn-hide-dialogue-quotes', 'Hide quotation marks in displayed dialogue', 'hideDialogueQuotes')}
+                    ${makeCheckbox('cvn-include-asterisk-text', 'Include text wrapped in single asterisks as character thoughts', 'includeAsteriskText')}
+                    ${makeSelect('cvn-asterisk-text-mode', 'Asterisked text presentation', 'asteriskTextMode', [
+                        { value: 'separate', label: 'Separate thought page, keep character and sprite' },
+                        { value: 'inline', label: 'Keep under character without a THOUGHT label' },
+                        { value: 'narrator', label: 'Treat as Narrator description' },
+                        { value: 'hide', label: 'Hide asterisked text' },
+                    ])}
+                    <p class="cvn-help">Only paired single asterisks such as *What if I...?* are treated as internal thoughts. Ordinary italic formatting is not reclassified. Thoughts can remain inline with the character, appear on a separate page with the same character and sprite, become Narrator, or be hidden. Double asterisks remain bold formatting.</p>
                     <p class="cvn-help">Quote-aware mode: only text inside paired quotation marks is character dialogue. Unquoted descriptions become Narrator parts, even when they appear before or after a quote in the same paragraph. For example: She smiles. “Stay close.” Then she turns away. These become three separate parts. The Speaker option keeps all text under the character; Hide omits unquoted descriptions.</p>
                     ${makeCheckbox('cvn-keyboard-navigation', 'Enable keyboard navigation', 'keyboardNavigation')}
-                    <p class="cvn-help">Enter sends; Shift+Enter inserts a new line. Left/Right changes parts. Escape exits fullscreen or closes the reader. The reader composer sends through SillyTavern, so slash commands work normally.</p>
+                    <p class="cvn-help">Enter sends; Shift+Enter inserts a new line. Left/Right changes parts. Escape exits fullscreen or closes the reader.</p>
                 </details>
 
                 <details open class="cvn-settings-section">
@@ -227,8 +246,6 @@ function makeSettingsMarkup() {
                     <pre>Narrator:\nThe mist gathers over the lake.\n\nYar (admiration-0):\nI heard something.\n\nYaroslava: Look at the northern bank.\n\nUnlabelled text at the start of a message becomes Narrator. Each rendered paragraph or explicit line break is a separate part.</pre>
                     <strong>Expression markers</strong>
                     <pre>Yar (admiration-0): I did not expect that.\nYar:\n&lt;img="{{char}}_anger"&gt;Stay back.\n&lt;img="{{user}}_neutral"&gt; (for the user's own persona section)</pre>
-                    <strong>Input</strong>
-                    <p>Messages and commands are sent through SillyTavern's native send button. Examples: <code>/send text</code>, <code>/sendas name=Yar text</code>, <code>/sys text</code>. The extension does not implement a parallel command parser.</p>
                 </div>
             </div>
         </div>`;
@@ -260,8 +277,8 @@ function applyInterfaceTheme(wrapper, settings) {
     style.setProperty('--cvn-ui-user-surface', cssRgba(settings.uiUserSurfaceColor, settings.uiUserSurfaceOpacity));
     style.setProperty('--cvn-ui-assistant-surface', cssRgba(settings.uiAssistantSurfaceColor, settings.uiAssistantSurfaceOpacity));
     style.setProperty('--cvn-ui-text', settings.uiTextColor);
-    style.setProperty('--cvn-ui-muted', settings.uiMutedColor);
-    style.setProperty('--cvn-ui-accent', settings.uiAccentColor);
+    style.setProperty('--cvn-ui-accent', settings.uiUseSillyTavernAccent ? 'var(--SmartThemeUnderlineColor, #d8a45b)' : settings.uiAccentColor);
+    style.setProperty('--cvn-ui-muted', settings.uiMutedUsesAccent ? 'var(--cvn-ui-accent)' : settings.uiMutedColor);
     style.setProperty('--cvn-ui-italic', settings.uiItalicColor);
     style.setProperty('--cvn-ui-quote', settings.uiQuoteColor);
     style.setProperty('--cvn-settings-quote', settings.uiQuoteColor);
@@ -741,6 +758,8 @@ export function initializeChronicleVN(getContextProvider) {
         onClose: () => controller.close(),
         onSend: text => controller.send(text),
         onFullscreen: () => controller.toggleFullscreen(),
+        getQuickRepliesExpanded: () => settings.quickRepliesExpanded,
+        onQuickRepliesExpanded: value => { settings.quickRepliesExpanded = value; controller.persist(); },
     });
 
     if (!appendSettingsPanel(context, controller) && document.body) {

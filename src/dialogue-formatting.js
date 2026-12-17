@@ -172,6 +172,65 @@ export function dialoguePresentation(fragment, { hideDialogueQuotes = false } = 
     return copy;
 }
 
+
+/**
+ * Find paired single-asterisk spans used for internal thoughts. Escaped stars,
+ * Markdown bold markers (**...**) and unmatched markers are left untouched.
+ */
+export function asteriskThoughtSpans(text = '') {
+    const source = String(text ?? '');
+    const spans = [];
+    let index = 0;
+
+    while (index < source.length) {
+        if (source[index] !== '*' || source[index - 1] === '\\' || source[index - 1] === '*' || source[index + 1] === '*') {
+            index++;
+            continue;
+        }
+        if (!source[index + 1] || /\s/u.test(source[index + 1])) {
+            index++;
+            continue;
+        }
+
+        let close = index + 1;
+        while (close < source.length) {
+            if (source[close] === '\\') {
+                close += 2;
+                continue;
+            }
+            if (source[close] === '*' && source[close - 1] !== '*' && source[close + 1] !== '*' && !/\s/u.test(source[close - 1] || '')) break;
+            close++;
+        }
+
+        if (close < source.length) {
+            spans.push({ start: index, end: close + 1, contentStart: index + 1, contentEnd: close });
+            index = close + 1;
+        } else {
+            index++;
+        }
+    }
+
+    return spans;
+}
+
+/** Resolve the configured treatment of single-asterisk text to a safe mode. */
+export function resolveAsteriskTextMode(settings = {}) {
+    if (settings.includeAsteriskText === false) return 'hide';
+    const mode = settings.asteriskTextMode;
+    return ['inline', 'separate', 'narrator', 'hide'].includes(mode) ? mode : 'separate';
+}
+
+/** Map an asterisk-marked thought to its display speaker/part category. */
+export function resolveAsteriskThoughtKind(settings = {}) {
+    switch (resolveAsteriskTextMode(settings)) {
+        case 'separate': return 'thought';
+        case 'inline': return 'dialogue';
+        case 'narrator': return 'narration';
+        case 'hide': return null;
+        default: return 'thought';
+    }
+}
+
 /**
  * Legacy page-level classifier retained for consumers and tests. The reader
  * itself uses splitSpeechText() for mixed narration/speech within one page.

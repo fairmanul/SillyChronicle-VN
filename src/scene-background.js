@@ -41,3 +41,31 @@ export function applySceneBackgroundSnapshot(target, snapshot) {
     }
     return true;
 }
+
+/**
+ * Validate a user-supplied backdrop path/URL before placing it in CSS.
+ * HTTP(S), root-relative and ordinary relative paths are accepted. Script and
+ * data URLs are rejected so an appearance setting cannot become an active URL.
+ */
+export function sanitizeBackdropUrl(value) {
+    const source = String(value ?? '').trim();
+    if (!source || source.length > 2048 || /[\u0000-\u001f\u007f]/u.test(source)) return '';
+    if (/^(?:javascript|data|vbscript|blob):/i.test(source) || source.startsWith('//')) return '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(source) && !/^https?:\/\//i.test(source)) return '';
+    return source.replace(/\\/g, '/');
+}
+
+/** Create the same scenic snapshot from a custom backdrop URL/path. */
+export function createCustomBackdropSnapshot(value) {
+    const source = sanitizeBackdropUrl(value);
+    if (!source) return null;
+    const cssUrl = `url(${JSON.stringify(source)})`;
+    return createSceneBackgroundSnapshot({
+        backgroundImage: cssUrl,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center center',
+        backgroundRepeat: 'no-repeat',
+        backgroundColor: 'transparent',
+        backgroundBlendMode: 'normal',
+    });
+}

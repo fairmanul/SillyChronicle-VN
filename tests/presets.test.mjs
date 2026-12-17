@@ -143,6 +143,8 @@ test('activation retries once at APP_READY if APP_INITIALIZED cannot initialise 
     globalThis.SillyTavern = {
         getContext: () => ({ eventSource, eventTypes: { APP_INITIALIZED: 'app_initialized', APP_READY: 'app_ready' } }),
     };
+    const originalConsoleError = console.error;
+    console.error = () => {}; // Expected: the test intentionally has no DOM and forces the first boot attempt to fail.
     try {
         activate();
         assert.equal(listeners.get('app_initialized')?.size, 1);
@@ -153,6 +155,19 @@ test('activation retries once at APP_READY if APP_INITIALIZED cannot initialise 
         await deactivate();
         assert.equal(listeners.get('app_ready')?.size, 0);
     } finally {
+        console.error = originalConsoleError;
         delete globalThis.SillyTavern;
     }
+});
+
+test('manifest and package versions stay in sync for release packaging', async () => {
+    const [{ readFile }, { default: assert }] = await Promise.all([
+        import('node:fs/promises'),
+        import('node:assert/strict'),
+    ]);
+    const [manifest, pkg] = await Promise.all([
+        readFile(new URL('../manifest.json', import.meta.url), 'utf8').then(JSON.parse),
+        readFile(new URL('../package.json', import.meta.url), 'utf8').then(JSON.parse),
+    ]);
+    assert.equal(manifest.version, pkg.version);
 });

@@ -259,3 +259,31 @@ test('recognises speaker headings wrapped in HTML paragraph and strong tags', ()
     assert.equal(parts[0].variantIndex, 0);
     assert.equal(parts[0].text, '“Stay back.”');
 });
+
+
+test('the Yaroslav quote and thought example stays attributed to one character', async () => {
+    const { splitSpeechText, asteriskThoughtSpans, resolveAsteriskThoughtKind } = await import('../src/dialogue-formatting.js');
+    const source = [
+        'Yaroslav:',
+        '\"I hate predators.\"',
+        '',
+        'Yaroslav:',
+        '*What if I...*',
+    ].join('\n');
+    const yaroslav = { id: 'yaroslav', name: 'Yaroslav', kind: 'character' };
+    const knownSpeakers = [yaroslav, narrator];
+    const sections = parseSpeakerParts(source, yaroslav, knownSpeakers);
+
+    // Repeated headings for the same speaker are merged into one source section;
+    // the rendered paragraph pager then creates the quote and thought pages.
+    assert.equal(sections.length, 1);
+    assert.equal(sections[0].speaker.id, 'yaroslav');
+    const paragraphs = sections[0].text.split(/\n{2,}/u);
+    assert.equal(paragraphs.length, 2);
+    assert.deepEqual(splitSpeechText(paragraphs[0]).map(part => part.kind), ['dialogue']);
+    assert.equal(asteriskThoughtSpans(paragraphs[1]).length, 1);
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'separate' }), 'thought');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'inline' }), 'dialogue');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'narrator' }), 'narration');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: false, asteriskTextMode: 'separate' }), null);
+});

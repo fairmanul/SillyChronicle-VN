@@ -1,6 +1,19 @@
-# Chronicle VN Reader 1.8.1
+# Chronicle VN Reader 1.9.1
 
 A non-destructive Visual Novel conversation reader for **SillyTavern 1.19.1+**. It presents existing chat messages as temporary speaker pages. It does not split, rename, edit, reorder, or save messages in chat history.
+
+## 1.9.1: NVL, Quick Replies, composer and thought presentation
+
+- Added a dedicated **NVL** layout: character sprites and the scene remain behind a configurable translucent dialogue panel, with adjustable panel opacity and width.
+- Corrected the composer layout: Quick Replies occupy their own collapsible row, the message field gets the remaining width, and the Send button is a normal 44px high with a practical width.
+- Docked SillyTavern's live `#qr--bar` node inside the reader without cloning it, preserving Quick Reply button handlers and context menus. The bar is re-docked after SillyTavern refreshes it and restored to its original location when the reader closes. The reader toggle works with the collapsed class used by SimpleQRBarToggle.
+- Added fullscreen status badges for `PART` and `MESSAGE`, bounded to the viewport; fullscreen keeps the composer and previous/next navigation visible.
+- Enlarged the ordinary Chat-layout sprite rail, removed the artificial bottom gap under sprites, and stopped the active portrait from being translated upwards.
+- Hid initials placeholders and cast-name captions in fullscreen and in layouts where they compete with the dialogue; the speaker nameplate remains above the text.
+- Added single-asterisk thought parsing. Settings can keep thoughts as a separate page linked to the character and sprite, inline them as character dialogue, treat them as Narrator, or hide them. Double-asterisk bold and escaped asterisks are not interpreted as thoughts.
+- Applied the current SillyTavern accent and optional accent-coloured secondary labels to the live reader, not just its settings panel. Mists of Gopło retains its own palette by default.
+- Removed the explanatory slash-command commentary from the settings UI; the composer continues to forward input through SillyTavern's native send control.
+- Added regression tests for thought markers, all four thought modes, Quick Reply bar docking/restoration, NVL settings, backdrop URL validation, composer geometry, and fullscreen status layout.
 
 ## 1.5.0: viewport anchoring hotfix
 
@@ -56,7 +69,26 @@ The palette settings are local to Chronicle. They do not modify the user's Silly
 - **Conversation**: a compact cast rail beside the dialogue area.
 - **Chat**: a transcript-like dialogue panel with a sprite column.
 - **Stage**: character sprites layered over the scene, with dialogue below.
+- **NVL**: character sprites and scene remain visible behind a wide translucent text panel; panel width and opacity are configurable.
 - **Immersive fullscreen**: a separate toggle that expands the stage and hides reader chrome while retaining the reader input bar.
+
+## Internal thoughts
+
+Single-asterisk text can be handled independently from ordinary narration:
+
+```text
+Yaroslav:
+"I hate predators."
+
+Yaroslav:
+*What if I become one?*
+```
+
+The **Include asterisked text** option can disable the thought treatment. When enabled, **Asterisked text presentation** can show the thought as a separate page while retaining Yaroslav and his sprite, keep it inline as character dialogue, assign it to Narrator, or hide it. `**bold**` remains Markdown bold and `\*escaped stars\*` remain literal.
+
+## Quick Replies and input
+
+When SillyTavern's Quick Replies bar exists, Chronicle moves the actual `#qr--bar` node into a collapsible row above its composer. The bar is not cloned, so its native actions remain attached. The original bar is restored to the native composer when Chronicle closes. The reader input uses SillyTavern's native send button/handler, so registered slash commands are processed by SillyTavern.
 
 ## Message format
 
@@ -157,3 +189,7 @@ npm test
 ```
 
 The test suite covers speaker parsing, ordinary and composite group messages, sprite resolution, non-mutation, expression variants, presets, configuration validation, and lifecycle-hook exports. The packaged CSS is parsed with tinycss2. A live SillyTavern installation is still required for final integration testing of user-installed third-party Regex extensions and local sprite folders.
+
+## Asterisked internal thoughts (1.9.1)
+
+Single-asterisk text can be presented as a separate thought page while keeping the same character name and sprite, kept inline with that character, attributed to Narrator, or hidden. The source message must actually contain paired single asterisks (`*What if I...?*`): ordinary italic HTML is not automatically reclassified as a thought. In formatted mode Chronicle tags only the matching `<em>`/`<i>` node using the original source text; the reader then clones a display-only fragment and restores its emphasis wrapper. Markdown bold (`**...**`) and escaped literal stars are not thoughts.

@@ -91,3 +91,34 @@ test('unquoted descriptions remain narration when several dialogue quotes exist'
     const parts = splitSpeechText('She looked down. “No.” A pause. “Never.”');
     assert.deepEqual(parts.map(item => item.kind), ['narration', 'dialogue', 'narration', 'dialogue']);
 });
+
+test('recognises single-asterisk thoughts without treating bold or escaped stars as thoughts', async () => {
+    const { asteriskThoughtSpans } = await import('../src/dialogue-formatting.js');
+    const source = 'I said *What if I...* and **bold text** and \\*literal\\*.';
+    const spans = asteriskThoughtSpans(source);
+    assert.equal(spans.length, 1);
+    assert.equal(source.slice(spans[0].contentStart, spans[0].contentEnd), 'What if I...');
+});
+
+test('ignores unmatched single asterisks', async () => {
+    const { asteriskThoughtSpans } = await import('../src/dialogue-formatting.js');
+    assert.deepEqual(asteriskThoughtSpans('A thought starts *but never ends.'), []);
+});
+
+test('resolves the four configured asterisk thought presentation modes', async () => {
+    const { resolveAsteriskTextMode } = await import('../src/dialogue-formatting.js');
+    assert.equal(resolveAsteriskTextMode({ includeAsteriskText: true, asteriskTextMode: 'separate' }), 'separate');
+    assert.equal(resolveAsteriskTextMode({ includeAsteriskText: true, asteriskTextMode: 'inline' }), 'inline');
+    assert.equal(resolveAsteriskTextMode({ includeAsteriskText: true, asteriskTextMode: 'narrator' }), 'narrator');
+    assert.equal(resolveAsteriskTextMode({ includeAsteriskText: false, asteriskTextMode: 'separate' }), 'hide');
+    assert.equal(resolveAsteriskTextMode({ includeAsteriskText: true, asteriskTextMode: 'unknown' }), 'separate');
+});
+
+
+test('maps asterisk thoughts to separate, inline, narrator or hidden presentation', async () => {
+    const { resolveAsteriskThoughtKind } = await import('../src/dialogue-formatting.js');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'separate' }), 'thought');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'inline' }), 'dialogue');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: true, asteriskTextMode: 'narrator' }), 'narration');
+    assert.equal(resolveAsteriskThoughtKind({ includeAsteriskText: false, asteriskTextMode: 'separate' }), null);
+});
